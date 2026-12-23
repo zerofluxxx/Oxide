@@ -1,0 +1,191 @@
+package com.oxide.browser
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.util.Locale
+
+class SettingsModelsTest {
+
+    @Test
+    fun tabClosePolicyDefaultsAndMappings() {
+        assertEquals(TabClosePolicy.MANUAL, TabClosePolicy.DEFAULT)
+        assertEquals(TabClosePolicy.MANUAL, TabClosePolicy.fromId(null))
+        assertEquals(TabClosePolicy.MANUAL, TabClosePolicy.fromId("nonsense"))
+        assertEquals(TabClosePolicy.ONE_WEEK, TabClosePolicy.fromId("week"))
+        assertNull(TabClosePolicy.MANUAL.cutoff(1_000L))
+    }
+
+    @Test
+    fun tabClosePolicyCutoffsAreRelativeToNow() {
+        val now = 2_000_000_000_000L
+        assertEquals(now - 24L * 60L * 60L * 1000L, TabClosePolicy.ONE_DAY.cutoff(now))
+        assertEquals(now - 7L * 24L * 60L * 60L * 1000L, TabClosePolicy.ONE_WEEK.cutoff(now))
+        assertEquals(now - 30L * 24L * 60L * 60L * 1000L, TabClosePolicy.ONE_MONTH.cutoff(now))
+    }
+
+    @Test
+    fun tabExpiryKeepsTabsWithinPolicy() {
+        val now = 100_000_000L
+        val fresh = savedTab(id = 1L, lastUsed = now - 1_000L)
+        val stale = savedTab(id = 2L, lastUsed = now - TabClosePolicy.ONE_DAY.maxAgeMillis - 1L)
+        val active = TabExpiry.filterActive(
+            listOf(fresh, stale),
+            TabClosePolicy.ONE_DAY,
+            now,
+        )
+        assertEquals(listOf(fresh), active)
+    }
+
+    @Test
+    fun tabExpiryKeepsEverythingWhenManual() {
+        val tabs = listOf(
+            savedTab(id = 1L, lastUsed = 1L),
+            savedTab(id = 2L, lastUsed = 2L),
+        )
+        assertEquals(tabs, TabExpiry.filterActive(tabs, TabClosePolicy.MANUAL, 99L))
+    }
+
+    @Test
+    fun tabExpiryTreatsUnknownTimestampsAsFresh() {
+        val legacy = savedTab(id = 1L, lastUsed = 0L)
+        val active = TabExpiry.filterActive(listOf(legacy), TabClosePolicy.ONE_DAY, 99_000_000L)
+        assertEquals(listOf(legacy), active)
+    }
+
+    @Test
+    fun startupModesDefaultAndMapFromIds() {
+        assertEquals(StartPageMode.LAST_TAB, StartPageMode.DEFAULT)
+        assertEquals(StartPageMode.LAST_TAB, StartPageMode.fromId(null))
+        assertEquals(StartPageMode.HOME, StartPageMode.fromId("home"))
+        assertEquals(StartPageMode.LAST_TAB, StartPageMode.fromId("last_tab"))
+    }
+
+    @Test
+    fun languageDefaultsToSystemAndMapsLocales() {
+        assertEquals(AppLanguage.SYSTEM, AppLanguage.DEFAULT)
+        assertEquals(AppLanguage.SYSTEM, AppLanguage.fromId(null))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromId("en"))
+        assertEquals(AppLanguage.INDONESIAN, AppLanguage.fromId("id"))
+
+        assertNull(AppLanguage.SYSTEM.appLocale())
+        assertEquals(Locale.ENGLISH, AppLanguage.ENGLISH.appLocale())
+        assertEquals(
+            Locale.Builder().setLanguage("id").setRegion("ID").build(),
+            AppLanguage.INDONESIAN.appLocale(),
+        )
+        assertEquals("en-US", AppLanguage.ENGLISH.geckoLocaleTag)
+        assertEquals("id-ID", AppLanguage.INDONESIAN.geckoLocaleTag)
+    }
+
+    @Test
+    fun externalLinkPolicyDefaultsAndMapsFromIds() {
+        assertEquals(ExternalLinkPolicy.ASK, ExternalLinkPolicy.DEFAULT)
+        assertEquals(ExternalLinkPolicy.ASK, ExternalLinkPolicy.fromId(null))
+        assertEquals(ExternalLinkPolicy.ALWAYS, ExternalLinkPolicy.fromId("always"))
+        assertEquals(ExternalLinkPolicy.NEVER, ExternalLinkPolicy.fromId("never"))
+    }
+
+    @Test
+    fun httpsOnlyModeMapsToGeckoValues() {
+        assertEquals(HttpsOnlyMode.OFF, HttpsOnlyMode.DEFAULT)
+        assertEquals(HttpsOnlyMode.OFF, HttpsOnlyMode.fromId(null))
+        assertEquals(0, HttpsOnlyMode.OFF.geckoValue)
+        assertEquals(1, HttpsOnlyMode.PRIVATE.geckoValue)
+        assertEquals(2, HttpsOnlyMode.ALL.geckoValue)
+        assertEquals(HttpsOnlyMode.PRIVATE, HttpsOnlyMode.fromId("private"))
+        assertEquals(HttpsOnlyMode.ALL, HttpsOnlyMode.fromId("all"))
+    }
+
+    @Test
+    fun dohProvidersResolveCanonicalUris() {
+        assertEquals(DohProvider.OFF, DohProvider.DEFAULT)
+        assertEquals(DohProvider.OFF, DohProvider.fromId(null))
+        assertNull(DohProvider.OFF.resolveUri("https://example.com/dns-query"))
+        assertEquals(
+            "https://mozilla.cloudflare-dns.com/dns-query",
+            DohProvider.CLOUDFLARE.resolveUri(null),
+        )
+        assertEquals("https://dns.quad9.net/dns-query", DohProvider.QUAD9.resolveUri(null))
+        assertEquals(
+            "https://dns.adguard-dns.com/dns-query",
+            DohProvider.ADGUARD.resolveUri(null),
+        )
+        assertEquals("https://dns.quad9.net/dns-query", DohProvider.fromId("quad9").resolveUri(null))
+    }
+
+    @Test
+    fun customDohUriMustBeHttpsWithoutWhitespace() {
+        assertEquals(
+            "https://example.com/dns-query",
+            DohProvider.normalizeCustomUri(" https://example.com/dns-query "),
+        )
+        assertNull(DohProvider.normalizeCustomUri(null))
+        assertNull(DohProvider.normalizeCustomUri(""))
+        assertNull(DohProvider.normalizeCustomUri("http://example.com/dns-query"))
+        assertNull(DohProvider.normalizeCustomUri("https://"))
+        assertNull(DohProvider.normalizeCustomUri("https://example.com/dns query"))
+        assertEquals(
+            "https://example.com/dns-query",
+            DohProvider.CUSTOM.resolveUri("https://example.com/dns-query"),
+        )
+        assertNull(DohProvider.CUSTOM.resolveUri("http://example.com/dns-query"))
+    }
+
+    @Test
+    fun trackingProtectionMapsToEtpLevels() {
+        assertEquals(TrackingProtection.STANDARD, TrackingProtection.DEFAULT)
+        assertEquals(TrackingProtection.STANDARD, TrackingProtection.fromId(null))
+        assertEquals(0, TrackingProtection.OFF.etpLevel)
+        assertEquals(1, TrackingProtection.STANDARD.etpLevel)
+        assertEquals(2, TrackingProtection.STRICT.etpLevel)
+        assertEquals(TrackingProtection.STRICT, TrackingProtection.fromId("strict"))
+    }
+
+    @Test
+    fun sitePermissionPoliciesDefaultToAsk() {
+        assertEquals(SitePermissionPolicy.ASK, SitePermissionPolicy.DEFAULT)
+        assertEquals(SitePermissionPolicy.ASK, SitePermissionPolicy.fromId(null))
+        assertEquals(SitePermissionPolicy.BLOCK, SitePermissionPolicy.fromId("block"))
+        assertEquals(SitePermissionType.LOCATION, SitePermissionType.entries.first())
+        assertEquals(4, SitePermissionType.entries.size)
+    }
+
+    @Test
+    fun clearDataFlagsCombineSelectedTypes() {
+        assertEquals(1L or 16L, ClearDataType.COOKIES.geckoFlags)
+        assertEquals(2L or 4L, ClearDataType.CACHE.geckoFlags)
+        assertEquals(192L, ClearDataType.SITE_SETTINGS.geckoFlags)
+        assertEquals(0L, ClearDataType.HISTORY.geckoFlags)
+
+        val types = setOf(ClearDataType.COOKIES, ClearDataType.CACHE)
+        assertEquals(1L or 16L or 2L or 4L, ClearDataSelection.geckoFlags(types))
+        assertEquals(0L, ClearDataSelection.geckoFlags(emptySet()))
+        assertEquals(false, ClearDataSelection.clearsHistory(types))
+        assertEquals(true, ClearDataSelection.clearsHistory(setOf(ClearDataType.HISTORY)))
+    }
+
+    @Test
+    fun clearDataTypeSelectionFallsBackToAll() {
+        assertEquals(ClearDataType.ALL, ClearDataType.fromIds(null))
+        assertEquals(
+            setOf(ClearDataType.HISTORY, ClearDataType.CACHE),
+            ClearDataType.fromIds(setOf("history", "cache")),
+        )
+        assertEquals(emptySet<ClearDataType>(), ClearDataType.fromIds(emptySet()))
+        assertEquals(
+            setOf(ClearDataType.COOKIES),
+            ClearDataType.fromIds(setOf("cookies", "not-a-type")),
+        )
+    }
+
+    private fun savedTab(id: Long, lastUsed: Long): SavedTab = SavedTab(
+        id = id,
+        url = "https://example.com/$id",
+        title = "Tab $id",
+        state = null,
+        openerId = null,
+        openedFromLink = false,
+        lastUsed = lastUsed,
+    )
+}

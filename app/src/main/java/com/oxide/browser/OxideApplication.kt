@@ -1,6 +1,7 @@
 package com.oxide.browser
 
 import android.app.Application
+import android.content.Context
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import java.io.File
@@ -14,11 +15,29 @@ import java.io.File
  */
 class OxideApplication : Application() {
 
+    val settings: SettingsStore by lazy { SettingsStore(this) }
+
+    /**
+     * True once the main activity has restored (or deliberately dropped) the
+     * saved tabs in this process. Lets an activity recreation such as a
+     * language change keep the open tabs even when "When opened" is set to
+     * the home page.
+     */
+    var tabsRestored: Boolean = false
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(LocaleHelper.wrap(base))
+    }
+
     val runtime: GeckoRuntime by lazy {
-        val settings = GeckoRuntimeSettings.Builder()
+        val builder = GeckoRuntimeSettings.Builder()
             .consoleOutput(false)
-            .build()
-        GeckoRuntime.create(this, settings).also { FaviconLoader.init(it) }
+        GeckoConfig.applyToBuilder(builder, settings)
+        GeckoRuntime.create(this, builder.build()).also { runtime ->
+            GeckoConfig.applyRuntimeSettings(runtime, settings)
+            FaviconLoader.init(runtime)
+            runtime.webNotificationDelegate = WebNotificationPresenter(this)
+        }
     }
 
     val history: HistoryStore by lazy {

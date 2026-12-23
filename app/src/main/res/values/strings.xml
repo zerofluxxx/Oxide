@@ -1,78 +1,173 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Oxide</string>
-    <string name="address_bar_hint">Cari atau ketik URL</string>
-    <string name="action_home">Halaman awal</string>
-    <string name="action_back">Kembali</string>
-    <string name="action_forward">Maju</string>
-    <string name="action_reload">Muat ulang</string>
-    <string name="action_stop">Hentikan</string>
-    <string name="action_bookmark">Bookmark halaman ini</string>
-    <string name="action_browser_menu">Menu browser</string>
+    <string name="address_bar_hint">Search or enter URL</string>
+    <string name="action_home">Home</string>
+    <string name="action_back">Back</string>
+    <string name="action_forward">Forward</string>
+    <string name="action_reload">Reload</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_bookmark">Bookmark this page</string>
+    <string name="action_browser_menu">Browser menu</string>
 
-    <string name="tabs">Tab</string>
-    <string name="tab_panel_title">Tab (%1$d)</string>
-    <string name="action_open_tabs">Buka daftar tab</string>
-    <string name="tab_count_description">Buka daftar tab, %1$d tab</string>
-    <string name="action_close_tabs">Tutup daftar tab</string>
-    <string name="new_tab">Tab baru</string>
-    <string name="new_private_tab">Tab private</string>
-    <string name="action_close_tab">Tutup tab</string>
+    <string name="tabs">Tabs</string>
+    <string name="tab_panel_title">Tabs (%1$d)</string>
+    <string name="action_open_tabs">Open tab list</string>
+    <string name="tab_count_description">Open tab list, %1$d tabs</string>
+    <string name="action_close_tabs">Close tab list</string>
+    <string name="new_tab">New tab</string>
+    <string name="new_private_tab">Private tab</string>
+    <string name="action_close_tab">Close tab</string>
     <string name="private_badge">Private</string>
-    <string name="private_banner">Mode private · halaman ini tidak disimpan</string>
-    <string name="untitled_page">Halaman tanpa judul</string>
-    <string name="home_tab_title">Halaman awal</string>
+    <string name="private_banner">Private mode · this page is not saved</string>
+    <string name="untitled_page">Untitled page</string>
+    <string name="home_tab_title">Home</string>
 
     <string name="segment_private">Private</string>
     <string name="segment_normal">Normal</string>
-    <string name="action_tab_menu">Menu tab</string>
-    <string name="close_all_tabs">Tutup semua tab</string>
-    <string name="action_new_tab_tray">Tab baru</string>
-    <string name="no_tabs">Tidak ada tab</string>
+    <string name="action_tab_menu">Tab menu</string>
+    <string name="close_all_tabs">Close all tabs</string>
+    <string name="action_new_tab_tray">New tab</string>
+    <string name="no_tabs">No tabs</string>
 
     <string name="history">History</string>
-    <string name="bookmarks">Bookmark</string>
-    <string name="find_in_page">Cari di halaman</string>
-    <string name="desktop_site">Situs desktop</string>
-    <string name="share">Bagikan</string>
-    <string name="clear_browsing_data">Hapus data browsing</string>
-    <string name="settings">Setelan</string>
+    <string name="bookmarks">Bookmarks</string>
+    <string name="find_in_page">Find in page</string>
+    <string name="desktop_site">Desktop site</string>
+    <string name="share">Share</string>
+    <string name="clear_browsing_data">Delete browsing data</string>
+    <string name="settings">Settings</string>
 
-    <string name="bookmark_added">Bookmark ditambahkan</string>
-    <string name="bookmark_removed">Bookmark dihapus</string>
+    <string name="bookmark_added">Bookmark added</string>
+    <string name="bookmark_removed">Bookmark removed</string>
 
-    <string name="find_hint">Cari di halaman</string>
-    <string name="find_no_results">Tidak ditemukan</string>
+    <string name="find_hint">Find in page</string>
+    <string name="find_no_results">No results found</string>
     <string name="find_result_count">%1$d/%2$d</string>
-    <string name="action_find_previous">Hasil sebelumnya</string>
-    <string name="action_find_next">Hasil berikutnya</string>
-    <string name="action_close_find">Tutup pencarian</string>
+    <string name="action_find_previous">Previous result</string>
+    <string name="action_find_next">Next result</string>
+    <string name="action_close_find">Close find</string>
 
-    <string name="desktop_site_on">Situs desktop aktif</string>
-    <string name="desktop_site_off">Situs desktop nonaktif</string>
+    <string name="desktop_site_on">Desktop site on</string>
+    <string name="desktop_site_off">Desktop site off</string>
 
-    <string name="share_via">Bagikan lewat</string>
+    <string name="share_via">Share via</string>
 
-    <string name="clear_browsing_data_message">History, cookie, dan cache akan dihapus. Bookmark tidak ikut terhapus.</string>
-    <string name="clear_data_confirm">Hapus</string>
-    <string name="clear_data_done">Data browsing dihapus</string>
-    <string name="clear_data_failed">Gagal menghapus data browsing</string>
+    <string name="clear_browsing_data_message">History, cookies, and cache will be deleted. Bookmarks are not affected.</string>
+    <string name="clear_data_confirm">Delete</string>
+    <string name="clear_data_done">Browsing data deleted</string>
+    <string name="clear_data_failed">Could not delete browsing data</string>
 
-    <string name="settings_search_engine_title">Mesin pencari</string>
-    <string name="search_engine_set">Mesin pencari: %1$s</string>
+    <string name="settings_search_engine_title">Search engine</string>
+    <string name="search_engine_set">Search engine: %1$s</string>
     <string name="search_engine_duckduckgo">DuckDuckGo</string>
     <string name="search_engine_google">Google</string>
     <string name="search_engine_bing">Bing</string>
     <string name="search_engine_brave">Brave Search</string>
 
     <string name="history_title">History</string>
-    <string name="bookmarks_title">Bookmark</string>
-    <string name="history_empty">Belum ada history</string>
-    <string name="bookmarks_empty">Belum ada bookmark</string>
-    <string name="action_delete_history_entry">Hapus dari history</string>
-    <string name="action_delete_bookmark">Hapus bookmark</string>
-    <string name="action_clear_history">Hapus semua history</string>
-    <string name="clear_history_confirm_title">Hapus semua history?</string>
-    <string name="clear_history_confirm_message">Semua entri history di perangkat ini akan dihapus.</string>
-    <string name="history_cleared">History dihapus</string>
+    <string name="bookmarks_title">Bookmarks</string>
+    <string name="history_empty">No history yet</string>
+    <string name="bookmarks_empty">No bookmarks yet</string>
+    <string name="action_delete_history_entry">Remove from history</string>
+    <string name="action_delete_bookmark">Remove bookmark</string>
+    <string name="action_clear_history">Clear all history</string>
+    <string name="clear_history_confirm_title">Clear all history?</string>
+    <string name="clear_history_confirm_message">All history entries on this device will be deleted.</string>
+    <string name="history_cleared">History cleared</string>
+
+    <!-- Settings: structure -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_general">General</string>
+    <string name="settings_section_privacy">Privacy and security</string>
+    <string name="settings_section_advanced">Advanced</string>
+    <string name="settings_section_about">About</string>
+
+    <!-- Settings: general -->
+    <string name="settings_search_title">Search</string>
+    <string name="settings_tab_title">Tabs</string>
+    <string name="settings_tabs_auto_close">Close tabs automatically</string>
+    <string name="settings_tab_manual">Manually</string>
+    <string name="settings_tab_one_day">After 1 day</string>
+    <string name="settings_tab_one_week">After 1 week</string>
+    <string name="settings_tab_one_month">After 1 month</string>
+    <string name="settings_startup_title">When opened</string>
+    <string name="settings_startup_last_tab">Last tab</string>
+    <string name="settings_startup_home">Home page</string>
+    <string name="settings_language_title">Language</string>
+    <string name="settings_language_system">Follow system</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_indonesian">Indonesia</string>
+    <string name="settings_default_browser_title">Make default browser</string>
+    <string name="settings_default_browser_summary">Open links in Oxide by default</string>
+    <string name="settings_default_browser_failed">Could not open default browser settings</string>
+
+    <!-- Settings: privacy and security -->
+    <string name="settings_https_only_title">HTTPS-Only Mode</string>
+    <string name="settings_https_only_off">Off</string>
+    <string name="settings_https_only_private">Private tabs only</string>
+    <string name="settings_https_only_all">All tabs</string>
+    <string name="settings_doh_title">DNS over HTTPS</string>
+    <string name="settings_doh_off">Off</string>
+    <string name="settings_doh_cloudflare">Cloudflare</string>
+    <string name="settings_doh_quad9">Quad9</string>
+    <string name="settings_doh_adguard">AdGuard</string>
+    <string name="settings_doh_custom">Custom</string>
+    <string name="settings_doh_custom_title">Custom DNS over HTTPS</string>
+    <string name="settings_doh_custom_hint">https://example.com/dns-query</string>
+    <string name="settings_doh_custom_invalid">Enter a valid HTTPS URL</string>
+    <string name="settings_tracking_title">Tracking protection</string>
+    <string name="settings_tracking_off">Off</string>
+    <string name="settings_tracking_standard">Standard</string>
+    <string name="settings_tracking_strict">Strict</string>
+    <string name="settings_site_permissions_title">Site permissions</string>
+    <string name="settings_site_permission_location">Location</string>
+    <string name="settings_site_permission_camera">Camera</string>
+    <string name="settings_site_permission_microphone">Microphone</string>
+    <string name="settings_site_permission_notifications">Notifications</string>
+    <string name="settings_site_permission_ask">Ask</string>
+    <string name="settings_site_permission_block">Block</string>
+    <string name="settings_site_permissions_mixed">Mixed</string>
+    <string name="settings_clear_data_title">Delete browsing data</string>
+    <string name="settings_clear_data_summary">Choose the types of data to delete</string>
+    <string name="settings_clear_data_type_history">History</string>
+    <string name="settings_clear_data_type_cookies">Cookies and site data</string>
+    <string name="settings_clear_data_type_cache">Cached files</string>
+    <string name="settings_clear_data_type_site_settings">Site settings</string>
+    <string name="settings_clear_data_button">Delete data</string>
+    <string name="settings_clear_data_confirm_title">Delete browsing data?</string>
+    <string name="settings_clear_data_confirm_message">The selected data will be deleted from this device.</string>
+    <string name="settings_clear_data_none">Select at least one type of data</string>
+    <string name="settings_clear_on_exit_title">Delete browsing data on quit</string>
+    <string name="settings_clear_on_exit_summary">Deleted the next time Oxide opens</string>
+
+    <!-- Settings: advanced -->
+    <string name="settings_open_in_app_title">Open links in apps</string>
+    <string name="settings_open_in_app_ask">Ask</string>
+    <string name="settings_open_in_app_always">Always</string>
+    <string name="settings_open_in_app_never">Never</string>
+    <string name="settings_open_in_app_dialog_title">Open in app?</string>
+    <string name="settings_open_in_app_dialog_message">Open this link with another app?</string>
+    <string name="settings_open_in_app_open">Open</string>
+    <string name="settings_open_in_app_no_app">No app can open this link</string>
+    <string name="settings_remote_debugging_title">Remote debugging via USB</string>
+    <string name="settings_remote_debugging_summary">Allow desktop developer tools to connect over USB</string>
+
+    <!-- Settings: about -->
+    <string name="settings_about_version">Oxide version</string>
+    <string name="settings_about_geckoview">GeckoView version</string>
+
+    <!-- Permission prompts -->
+    <string name="permission_dialog_title">Allow %1$s?</string>
+    <string name="permission_dialog_location">location</string>
+    <string name="permission_dialog_camera">camera</string>
+    <string name="permission_dialog_microphone">microphone</string>
+    <string name="permission_dialog_camera_and_microphone">camera and microphone</string>
+    <string name="permission_dialog_notifications">notifications</string>
+    <string name="permission_dialog_message">%1$s wants to use %2$s.</string>
+    <string name="permission_allow">Allow</string>
+    <string name="permission_deny">Don\'t allow</string>
+
+    <string name="notification_channel_name">Web notifications</string>
+    <string name="notification_channel_description">Notifications from websites</string>
 </resources>

@@ -110,4 +110,17 @@ object ThumbnailStore {
         } catch (_: SecurityException) {
         }
     }
+
+    /** Removes every cached tab thumbnail, e.g. when saved tabs are dropped. */
+    fun deleteAll(cacheDir: File) {
+        try {
+            val files = cacheDir.listFiles() ?: return
+            for (file in files) {
+                if (file.name.startsWith(FILE_PREFIX) && file.name.endsWith(FILE_SUFFIX)) {
+                    file.delete()
+                }
+            }
+        } catch (_: SecurityException) {
+        }
+    }
 }

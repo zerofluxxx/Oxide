@@ -3,15 +3,19 @@ package com.oxide.browser
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.Manifest
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.RectF
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -33,7 +37,6 @@ import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -43,12 +46,12 @@ import androidx.core.view.doOnLayout
 import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
-import org.mozilla.geckoview.StorageController
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -74,6 +77,9 @@ private class BrowserTab(
     var canGoForward: Boolean = false
     var loading: Boolean = false
 
+    /** Last time this tab was selected; drives the automatic tab-close policy. */
+    var lastUsed: Long = System.currentTimeMillis()
+
     /** Small thumbnail shown in the tab tray. Never written to disk for private tabs. */
     var thumbnail: Bitmap? = null
 
@@ -95,7 +101,7 @@ private class PageReveal(val tab: BrowserTab) {
 
 private enum class PanelState { HIDDEN, OPENING, SHOWN, CLOSING }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : OxideActivity() {
 
     private lateinit var root: View
     private lateinit var toolbar: View
@@ -137,7 +143,29 @@ class MainActivity : ComponentActivity() {
     private val bookmarks: BookmarkStore
         get() = (application as OxideApplication).bookmarks
     private lateinit var prefs: SharedPreferences
+    private lateinit var settings: SettingsStore
     private var browserMenu: BrowserMenu? = null
+    private var appliedTrackingProtection: TrackingProtection? = null
+
+    private class SystemPermissionRequest(
+        val permissions: Array<String>,
+        val onResult: (Boolean) -> Unit,
+    )
+
+    private val pendingSystemPermissions = ArrayDeque<SystemPermissionRequest>()
+    private var activeSystemPermission: SystemPermissionRequest? = null
+
+    private val systemPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        val request = activeSystemPermission
+        activeSystemPermission = null
+        val granted = request != null && request.permissions.all {
+            result[it] == true || isPermissionGranted(it)
+        }
+        request?.onResult?.invoke(granted)
+        drainSystemPermissions()
+    }
 
     private val libraryLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -183,6 +211,8 @@ class MainActivity : ComponentActivity() {
         setContentView(R.layout.activity_main)
 
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        settings = SettingsStore(this)
+        appliedTrackingProtection = settings.trackingProtection
 
         root = findViewById(R.id.root)
         toolbar = findViewById(R.id.toolbar)
@@ -243,22 +273,126 @@ class MainActivity : ComponentActivity() {
         segmentPrivate.setOnClickListener { setSegment(privateSegment = true) }
         segmentNormal.setOnClickListener { setSegment(privateSegment = false) }
 
-        restoreTabs()
-        refreshChrome()
-        refreshTabsUi()
+        maybeClearThenRestore {
+            refreshChrome()
+            refreshTabsUi()
+            if (savedInstanceState == null) {
+                handleViewIntent(intent)
+            }
+        }
 
         onBackPressedDispatcher.addCallback(this, backCallback)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        syncTrackingProtection()
+    }
+
+    private fun syncTrackingProtection() {
+        val level = settings.trackingProtection
+        if (appliedTrackingProtection == level) {
+            return
+        }
+        appliedTrackingProtection = level
+        val enabled = level != TrackingProtection.OFF
+        for (tab in tabs) {
+            if (tab.session.isOpen) {
+                try {
+                    tab.session.settings.useTrackingProtection = enabled
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    /**
+     * "Delete browsing data on quit" is recorded when the app leaves the
+     * foreground, because Android may kill the process without running any
+     * cleanup. The pending delete runs here, before tabs are restored, so the
+     * restored pages cannot immediately repopulate cookies or history.
+     */
+    private fun maybeClearThenRestore(onReady: () -> Unit) {
+        val pending = settings.pendingClearOnExit
+        if (pending) {
+            settings.pendingClearOnExit = false
+            if (settings.clearOnExit) {
+                var resumed = false
+                var timeout: Runnable? = null
+                fun proceed(success: Boolean) {
+                    if (resumed) {
+                        return
+                    }
+                    resumed = true
+                    timeout?.let(uiHandler::removeCallbacks)
+                    if (!success) {
+                        Toast.makeText(this, R.string.clear_data_failed, Toast.LENGTH_SHORT).show()
+                    }
+                    restoreTabs()
+                    onReady()
+                }
+                BrowsingDataCleaner.clear(this, settings.clearDataTypes) { success ->
+                    uiHandler.post { proceed(success) }
+                }
+                // Never leave the browser blank if GeckoView's clear never
+                // reports back; restoring tabs is better than hanging.
+                val fallback = Runnable { proceed(true) }
+                timeout = fallback
+                uiHandler.postDelayed(fallback, CLEAR_ON_EXIT_TIMEOUT_MS)
+                return
+            }
+        }
+        restoreTabs()
+        onReady()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleViewIntent(intent)
+    }
+
+    /** Opens a URL handed to Oxide because it is (or was chosen as) the browser. */
+    private fun handleViewIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) {
+            return
+        }
+        val uri = intent.data?.toString().orEmpty()
+        if (!isWebUrl(uri)) {
+            return
+        }
+        intent.data = null
+        val parent = currentTab
+        val tab = buildTab(isPrivate = false, openedFromLink = true, openerId = parent?.id)
+        tabs.add(tab)
+        selectTab(tab)
+        loadUri(tab, uri)
+        refreshTabsUi()
     }
 
     override fun onStop() {
         browserMenu?.dismiss()
         browserMenu = null
         persistTabs()
+        if (this::settings.isInitialized && settings.clearOnExit) {
+            settings.pendingClearOnExit = true
+        }
         super.onStop()
     }
 
     override fun onDestroy() {
         persistTabs()
+        if (isFinishing) {
+            // A real close (all tabs closed or Back) should apply "When opened"
+            // again on the next launch; a recreation (language change) should not.
+            (application as? OxideApplication)?.tabsRestored = false
+        }
+        activeSystemPermission?.onResult?.invoke(false)
+        activeSystemPermission = null
+        for (request in pendingSystemPermissions) {
+            request.onResult(false)
+        }
+        pendingSystemPermissions.clear()
         shutdownTransitions()
         persistHandler.removeCallbacksAndMessages(null)
         uiHandler.removeCallbacksAndMessages(null)
@@ -277,7 +411,27 @@ class MainActivity : ComponentActivity() {
     // --- Tabs -------------------------------------------------------------
 
     private fun restoreTabs() {
-        val savedTabs = TabStorage.decode(prefs.getString(KEY_TABS, null))
+        val app = application as OxideApplication
+        val firstRestoreInProcess = !app.tabsRestored
+        app.tabsRestored = true
+
+        if (firstRestoreInProcess && settings.startPageMode == StartPageMode.HOME) {
+            clearStoredTabs()
+            val tab = buildTab(isPrivate = false, openedFromLink = false, openerId = null)
+            tabs.add(tab)
+            selectTab(tab)
+            return
+        }
+
+        val decodedTabs = TabStorage.decode(prefs.getString(KEY_TABS, null))
+        val now = System.currentTimeMillis()
+        val savedTabs = TabExpiry.filterActive(decodedTabs, settings.tabClosePolicy, now)
+        val keptIds = savedTabs.mapTo(HashSet()) { it.id }
+        for (expired in decodedTabs) {
+            if (expired.id !in keptIds) {
+                ThumbnailStore.delete(ThumbnailStore.fileFor(cacheDir, expired.id))
+            }
+        }
         val selectedId = prefs.getLong(KEY_SELECTED_TAB, -1L)
 
         if (savedTabs.isEmpty()) {
@@ -300,6 +454,7 @@ class MainActivity : ComponentActivity() {
             )
             tab.url = saved.url
             tab.title = saved.title
+            tab.lastUsed = if (saved.lastUsed > 0L) saved.lastUsed else now
             attachDelegates(tab)
             tabs.add(tab)
 
@@ -337,11 +492,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun createSession(isPrivate: Boolean): GeckoSession {
-        val settings = GeckoSessionSettings.Builder()
+        val sessionSettings = GeckoSessionSettings.Builder()
             .usePrivateMode(isPrivate)
             .suspendMediaWhenInactive(true)
+            .useTrackingProtection(GeckoConfig.useTrackingProtection(settings))
             .build()
-        return GeckoSession(settings)
+        return GeckoSession(sessionSettings)
     }
 
     private fun openNewTab(isPrivate: Boolean) {
@@ -380,6 +536,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         currentTab = tab
+        tab.lastUsed = System.currentTimeMillis()
         if (tab.isHome) {
             if (geckoView.session != null) {
                 geckoView.releaseSession()
@@ -525,6 +682,26 @@ class MainActivity : ComponentActivity() {
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession> {
                 return handleNewSession(session, uri)
             }
+
+            override fun onLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest,
+            ): GeckoResult<AllowOrDeny> {
+                if (!ExternalLinks.isExternal(request.uri)) {
+                    return GeckoResult.allow()
+                }
+                // Never launch another app from a redirect or a page-initiated
+                // background navigation; only a real tap may leave the browser.
+                if (!request.hasUserGesture || request.isRedirect) {
+                    return GeckoResult.deny()
+                }
+                when (settings.externalLinkPolicy) {
+                    ExternalLinkPolicy.NEVER -> Unit
+                    ExternalLinkPolicy.ALWAYS -> launchExternalLink(request.uri)
+                    ExternalLinkPolicy.ASK -> confirmExternalLink(request.uri)
+                }
+                return GeckoResult.deny()
+            }
         })
 
         // Workaround for Bug 1758212, as recommended by the GeckoView docs.
@@ -593,7 +770,192 @@ class MainActivity : ComponentActivity() {
                 return GeckoResult.fromValue(history.visited(urls))
             }
         })
+
+        session.setPermissionDelegate(object : GeckoSession.PermissionDelegate {
+            override fun onContentPermissionRequest(
+                session: GeckoSession,
+                permission: GeckoSession.PermissionDelegate.ContentPermission,
+            ): GeckoResult<Int> {
+                val type = when (permission.permission) {
+                    GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION ->
+                        SitePermissionType.LOCATION
+                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION ->
+                        SitePermissionType.NOTIFICATIONS
+                    else -> return GeckoResult.fromValue(
+                        GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY,
+                    )
+                }
+                if (settings.sitePermission(type) == SitePermissionPolicy.BLOCK) {
+                    return GeckoResult.fromValue(
+                        GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY,
+                    )
+                }
+
+                val result = GeckoResult<Int>()
+                showPermissionPrompt(
+                    origin = permission.uri,
+                    labelRes = type.labelRes,
+                    onAllow = {
+                        result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+                        if (type == SitePermissionType.NOTIFICATIONS) {
+                            requestSystemPermissions(
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                            ) { }
+                        }
+                    },
+                    onDeny = {
+                        result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                    },
+                )
+                return result
+            }
+
+            override fun onMediaPermissionRequest(
+                session: GeckoSession,
+                uri: String,
+                videoSources: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+                audioSources: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+                callback: GeckoSession.PermissionDelegate.MediaCallback,
+            ) {
+                val camera = videoSources?.firstOrNull {
+                    it.source == GeckoSession.PermissionDelegate.MediaSource.SOURCE_CAMERA
+                }
+                val microphone = audioSources?.firstOrNull {
+                    it.source == GeckoSession.PermissionDelegate.MediaSource.SOURCE_MICROPHONE ||
+                        it.source == GeckoSession.PermissionDelegate.MediaSource.SOURCE_AUDIOCAPTURE
+                }
+                if (camera == null && microphone == null) {
+                    callback.reject()
+                    return
+                }
+
+                val cameraBlocked = camera != null &&
+                    settings.sitePermission(SitePermissionType.CAMERA) == SitePermissionPolicy.BLOCK
+                val microphoneBlocked = microphone != null &&
+                    settings.sitePermission(SitePermissionType.MICROPHONE) == SitePermissionPolicy.BLOCK
+                if (cameraBlocked || microphoneBlocked) {
+                    callback.reject()
+                    return
+                }
+
+                val labelRes = when {
+                    camera != null && microphone != null ->
+                        R.string.permission_dialog_camera_and_microphone
+                    camera != null -> R.string.settings_site_permission_camera
+                    else -> R.string.settings_site_permission_microphone
+                }
+
+                showPermissionPrompt(
+                    origin = uri,
+                    labelRes = labelRes,
+                    onAllow = {
+                        val androidPermissions = ArrayList<String>(2)
+                        if (camera != null) {
+                            androidPermissions.add(Manifest.permission.CAMERA)
+                        }
+                        if (microphone != null) {
+                            androidPermissions.add(Manifest.permission.RECORD_AUDIO)
+                        }
+                        requestSystemPermissions(androidPermissions.toTypedArray()) { granted ->
+                            try {
+                                if (granted) {
+                                    callback.grant(camera, microphone)
+                                } else {
+                                    callback.reject()
+                                }
+                            } catch (_: Exception) {
+                            }
+                        }
+                    },
+                    onDeny = {
+                        try {
+                            callback.reject()
+                        } catch (_: Exception) {
+                        }
+                    },
+                )
+            }
+
+            override fun onAndroidPermissionsRequest(
+                session: GeckoSession,
+                permissions: Array<String>?,
+                callback: GeckoSession.PermissionDelegate.Callback,
+            ) {
+                val requested = permissions?.let { values ->
+                    Array(values.size) { index -> values[index] }
+                } ?: emptyArray()
+                requestSystemPermissions(requested) { granted ->
+                    try {
+                        if (granted) {
+                            callback.grant()
+                        } else {
+                            callback.reject()
+                        }
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        })
     }
+
+    private fun showPermissionPrompt(
+        origin: String,
+        labelRes: Int,
+        onAllow: () -> Unit,
+        onDeny: () -> Unit,
+    ) {
+        if (isFinishing || isDestroyed) {
+            onDeny()
+            return
+        }
+        val host = Uri.parse(origin).host?.takeIf { it.isNotEmpty() } ?: origin
+        val label = getString(labelRes)
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.permission_dialog_title, label))
+            .setMessage(getString(R.string.permission_dialog_message, host, label))
+            .setPositiveButton(R.string.permission_allow) { _, _ -> onAllow() }
+            .setNegativeButton(R.string.permission_deny) { _, _ -> onDeny() }
+            .setOnCancelListener { onDeny() }
+            .show()
+    }
+
+    private fun requestSystemPermissions(
+        permissions: Array<String>,
+        onResult: (Boolean) -> Unit,
+    ) {
+        val needed = permissions
+            .filter { isApplicablePermission(it) && !isPermissionGranted(it) }
+        if (needed.isEmpty()) {
+            onResult(true)
+            return
+        }
+        pendingSystemPermissions.addLast(
+            SystemPermissionRequest(needed.toTypedArray(), onResult),
+        )
+        drainSystemPermissions()
+    }
+
+    private fun drainSystemPermissions() {
+        if (activeSystemPermission != null) {
+            return
+        }
+        val next = pendingSystemPermissions.removeFirstOrNull() ?: return
+        activeSystemPermission = next
+        try {
+            systemPermissionLauncher.launch(next.permissions)
+        } catch (_: Exception) {
+            activeSystemPermission = null
+            next.onResult(false)
+            drainSystemPermissions()
+        }
+    }
+
+    private fun isApplicablePermission(permission: String): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ||
+            permission != Manifest.permission.POST_NOTIFICATIONS
+
+    private fun isPermissionGranted(permission: String): Boolean =
+        ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
     /**
      * target=_blank and window.open land here. The returned session has to be a
@@ -1422,6 +1784,15 @@ class MainActivity : ComponentActivity() {
         persistHandler.postDelayed(persistRunnable, PERSIST_DELAY_MS)
     }
 
+    /** Drops the restored session when "When opened" is set to the home page. */
+    private fun clearStoredTabs() {
+        prefs.edit()
+            .remove(KEY_TABS)
+            .remove(KEY_SELECTED_TAB)
+            .apply()
+        ThumbnailStore.deleteAll(cacheDir)
+    }
+
     /**
      * Writes the normal tabs to disk. Private tabs are left out on purpose:
      * nothing about them (URL, title, session state) is ever persisted.
@@ -1441,6 +1812,7 @@ class MainActivity : ComponentActivity() {
                 state = if (tab.isHome) null else tab.sessionState,
                 openerId = tab.openerId?.takeIf { it in normalIds },
                 openedFromLink = tab.openedFromLink,
+                lastUsed = tab.lastUsed,
             )
         }
         val selectedId = currentTab?.takeIf { !it.isPrivate }?.id ?: -1L
@@ -1669,7 +2041,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onOpenSettings() {
-                    showSettingsDialog()
+                    openSettings()
                 }
             },
             onDismissed = {
@@ -1748,8 +2120,8 @@ class MainActivity : ComponentActivity() {
 
     private fun confirmClearBrowsingData() {
         AlertDialog.Builder(this)
-            .setTitle(R.string.clear_browsing_data)
-            .setMessage(R.string.clear_browsing_data_message)
+            .setTitle(R.string.settings_clear_data_confirm_title)
+            .setMessage(R.string.settings_clear_data_confirm_message)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.clear_data_confirm) { _, _ ->
                 clearBrowsingData()
@@ -1758,43 +2130,48 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun clearBrowsingData() {
-        val flags = StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.ALL_CACHES
-        try {
-            runtime.storageController.clearData(flags).accept(
-                {
-                    history.clear()
-                    Toast.makeText(this, R.string.clear_data_done, Toast.LENGTH_SHORT).show()
-                    refreshBrowserMenuState()
-                },
-                {
-                    Toast.makeText(this, R.string.clear_data_failed, Toast.LENGTH_SHORT).show()
-                },
-            )
-        } catch (_: Exception) {
-            Toast.makeText(this, R.string.clear_data_failed, Toast.LENGTH_SHORT).show()
+        BrowsingDataCleaner.clear(this, settings.clearDataTypes) { success ->
+            Toast.makeText(
+                this,
+                if (success) R.string.clear_data_done else R.string.clear_data_failed,
+                Toast.LENGTH_SHORT,
+            ).show()
+            refreshBrowserMenuState()
         }
     }
 
-    private fun currentSearchEngine(): SearchEngine =
-        SearchEngine.fromId(prefs.getString(KEY_SEARCH_ENGINE, null))
+    private fun currentSearchEngine(): SearchEngine = settings.searchEngine
 
-    private fun showSettingsDialog() {
-        val engines = SearchEngine.entries
-        val labels = engines.map { getString(it.labelRes) }.toTypedArray()
-        val checked = engines.indexOf(currentSearchEngine()).coerceAtLeast(0)
+    private fun openSettings() {
+        startActivity(Intent(this, SettingsActivity::class.java))
+    }
+
+    // --- External links ---------------------------------------------------
+
+    private fun launchExternalLink(uri: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.settings_open_in_app_no_app, Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(this, R.string.settings_open_in_app_no_app, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun confirmExternalLink(uri: String) {
+        if (isFinishing || isDestroyed) {
+            return
+        }
         AlertDialog.Builder(this)
-            .setTitle(R.string.settings_search_engine_title)
-            .setSingleChoiceItems(labels, checked) { dialog, which ->
-                val engine = engines[which]
-                prefs.edit().putString(KEY_SEARCH_ENGINE, engine.id).apply()
-                Toast.makeText(
-                    this,
-                    getString(R.string.search_engine_set, getString(engine.labelRes)),
-                    Toast.LENGTH_SHORT,
-                ).show()
-                dialog.dismiss()
-            }
+            .setTitle(R.string.settings_open_in_app_dialog_title)
+            .setMessage(R.string.settings_open_in_app_dialog_message)
             .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.settings_open_in_app_open) { _, _ ->
+                launchExternalLink(uri)
+            }
             .show()
     }
 
@@ -1805,8 +2182,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun isWebUrl(url: String): Boolean {
-        val lower = url.lowercase()
-        return lower.startsWith("https://") || lower.startsWith("http://")
+        val scheme = ExternalLinks.schemeOf(url) ?: return false
+        return scheme == "http" || scheme == "https"
     }
 
     // --- Find in page -----------------------------------------------------
@@ -1964,8 +2341,8 @@ class MainActivity : ComponentActivity() {
         const val PREFS_NAME = "oxide_tabs"
         const val KEY_TABS = "tabs"
         const val KEY_SELECTED_TAB = "selected_tab"
-        const val KEY_SEARCH_ENGINE = "search_engine"
         const val PERSIST_DELAY_MS = 400L
+        const val CLEAR_ON_EXIT_TIMEOUT_MS = 3000L
         const val TAB_TRANSITION_MS = 220L
         const val REVEAL_FADE_MS = 200L
         const val REVEAL_TIMEOUT_MS = 1400L

@@ -17,6 +17,8 @@ data class SavedTab(
     val state: String?,
     val openerId: Long?,
     val openedFromLink: Boolean,
+    /** Wall-clock time the tab was last selected; 0 for files from older versions. */
+    val lastUsed: Long = 0L,
 )
 
 /**
@@ -33,7 +35,8 @@ object TabStorage {
     private const val HEADER = "oxide-tabs-1"
     private const val FIELD_SEPARATOR = '|'
     private const val LINE_SEPARATOR = '\n'
-    private const val FIELD_COUNT = 6
+    private const val LEGACY_FIELD_COUNT = 6
+    private const val FIELD_COUNT = 7
 
     fun encode(tabs: List<SavedTab>): String {
         val out = StringBuilder(HEADER)
@@ -50,6 +53,8 @@ object TabStorage {
             out.append(encodeField(tab.title))
             out.append(FIELD_SEPARATOR)
             out.append(encodeField(tab.state.orEmpty()))
+            out.append(FIELD_SEPARATOR)
+            out.append(tab.lastUsed)
         }
         return out.toString()
     }
@@ -74,7 +79,7 @@ object TabStorage {
 
     private fun decodeLine(line: String): SavedTab? {
         val fields = line.split(FIELD_SEPARATOR)
-        if (fields.size != FIELD_COUNT) {
+        if (fields.size != LEGACY_FIELD_COUNT && fields.size != FIELD_COUNT) {
             return null
         }
         val id = fields[0].toLongOrNull() ?: return null
@@ -87,6 +92,7 @@ object TabStorage {
             state = state.ifEmpty { null },
             openerId = openerId,
             openedFromLink = fields[2] == "1",
+            lastUsed = if (fields.size == FIELD_COUNT) fields[6].toLongOrNull() ?: 0L else 0L,
         )
     }
 

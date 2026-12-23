@@ -1,0 +1,258 @@
+package com.oxide.browser
+
+import java.util.Locale
+
+/**
+ * All settings models live here as plain Kotlin so their defaults, persistence
+ * ids and value mappings can be unit tested without Android or GeckoView.
+ */
+
+enum class TabClosePolicy(
+    val id: String,
+    val labelRes: Int,
+    val maxAgeMillis: Long,
+) {
+    MANUAL("manual", R.string.settings_tab_manual, 0L),
+    ONE_DAY("day", R.string.settings_tab_one_day, 24L * 60L * 60L * 1000L),
+    ONE_WEEK("week", R.string.settings_tab_one_week, 7L * 24L * 60L * 60L * 1000L),
+    ONE_MONTH("month", R.string.settings_tab_one_month, 30L * 24L * 60L * 60L * 1000L),
+    ;
+
+    /** Oldest last-used timestamp a tab may have and still be restored, or null when manual. */
+    fun cutoff(now: Long): Long? =
+        if (maxAgeMillis <= 0L) null else now - maxAgeMillis
+
+    companion object {
+        val DEFAULT = MANUAL
+
+        fun fromId(id: String?): TabClosePolicy =
+            entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+enum class StartPageMode(val id: String, val labelRes: Int) {
+    LAST_TAB("last_tab", R.string.settings_startup_last_tab),
+    HOME("home", R.string.settings_startup_home),
+    ;
+
+    companion object {
+        val DEFAULT = LAST_TAB
+
+        fun fromId(id: String?): StartPageMode =
+            entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+enum class AppLanguage(
+    val id: String,
+    val labelRes: Int,
+    private val localeLanguage: String?,
+    private val localeCountry: String?,
+    /** BCP 47 tag for GeckoView, which expects modern ISO codes (id, not in). */
+    val geckoLocaleTag: String?,
+) {
+    SYSTEM("system", R.string.settings_language_system, null, null, null),
+    ENGLISH("en", R.string.settings_language_english, "en", null, "en-US"),
+    INDONESIAN("id", R.string.settings_language_indonesian, "id", "ID", "id-ID"),
+    ;
+
+    fun appLocale(): Locale? {
+        val language = localeLanguage ?: return null
+        val builder = Locale.Builder().setLanguage(language)
+        if (localeCountry != null) {
+            builder.setRegion(localeCountry)
+        }
+        return builder.build()
+    }
+
+    companion object {
+        val DEFAULT = SYSTEM
+
+        fun fromId(id: String?): AppLanguage =
+            entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+/**
+ * Values match GeckoRuntimeSettings.ALLOW_ALL / HTTPS_ONLY_PRIVATE /
+ * HTTPS_ONLY (0 / 1 / 2), accepted by setAllowInsecureConnections(int) in
+ * GeckoView 162.0.2.
+ */
+enum class HttpsOnlyMode(val id: String, val labelRes: Int, val geckoValue: Int) {
+    OFF("off", R.string.settings_https_only_off, 0),
+    PRIVATE("private", R.string.settings_https_only_private, 1),
+    ALL("all", R.string.settings_https_only_all, 2),
+    ;
+
+    companion object {
+        val DEFAULT = OFF
+
+        fun fromId(id: String?): HttpsOnlyMode =
+            entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+/**
+ * DNS over HTTPS providers. The built-in URIs are the canonical DoH endpoints
+ * for each resolver; any non-off provider is applied with TRR mode FIRST
+ * (GeckoRuntimeSettings.TRR_MODE_FIRST = 2, verified in 162.0.2).
+ */
+enum class DohProvider(val id: String, val labelRes: Int, private val builtInUri: String?) {
+    OFF("off", R.string.settings_doh_off, null),
+    CLOUDFLARE(
+        "cloudflare",
+        R.string.settings_doh_cloudflare,
+        "https://mozilla.cloudflare-dns.com/dns-query",
+    ),
+    QUAD9(
+        "quad9",
+        R.string.settings_doh_quad9,
+        "https://dns.quad9.net/dns-query",
+    ),
+    ADGUARD(
+        "adguard",
+        R.string.settings_doh_adguard,
+        "https://dns.adguard-dns.com/dns-query",
+    ),
+    CUSTOM("custom", R.string.settings_doh_custom, null),
+    ;
+
+    fun resolveUri(customUri: String?): String? = when (this) {
+        OFF -> null
+        CUSTOM -> normalizeCustomUri(customUri)
+        else -> builtInUri
+    }
+
+    companion object {
+        val DEFAULT = OFF
+
+        fun fromId(id: String?): DohProvider =
+            entries.firstOrNull { it.id == id } ?: DEFAULT
+
+        fun normalizeCustomUri(raw: String?): String? {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) {
+                return null
+            }
+            if (!trimmed.startsWith("https://", ignoreCase = true)) {
+                return null
+            }
+            val rest = trimmed.substring("https://".length)
+            if (rest.isBlank() || rest.any { it.isWhitespace() }) {
+                return null
+            }
+            return trimmed
+        }
+    }
+}
+
+/**
+ * Values match ContentBlocking.EtpLevel.NONE / DEFAULT / STRICT (0 / 1 / 2)
+ * in GeckoView 162.0.2.
+ */
+enum class TrackingProtection(val id: String, val labelRes: Int, val etpLevel: Int) {
+    OFF("off", R.string.settings_tracking_off, 0),
+    STANDARD("standard", R.string.settings_tracking_standard, 1),
+    STRICT("strict", R.string.settings_tracking_strict, 2),
+    ;
+
+    companion object {
+        val DEFAULT = STANDARD
+
+        fun fromId(id: String?): TrackingProtection =
+            entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+enum class SitePermissionType(val id: String, val labelRes: Int) {
+    LOCATION("location", R.string.settings_site_permission_location),
+    CAMERA("camera", R.string.settings_site_permission_camera),
+    MICROPHONE("microphone", R.string.settings_site_permission_microphone),
+    NOTIFICATIONS("notifications", R.string.settings_site_permission_notifications),
+}
+
+enum class SitePermissionPolicy(val id: String, val labelRes: Int) {
+    ASK("ask", R.string.settings_site_permission_ask),
+    BLOCK("block", R.string.settings_site_permission_block),
+    ;
+
+    companion object {
+        val DEFAULT = ASK
+
+        fun fromId(id: String?): SitePermissionPolicy =
+            entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+enum class ExternalLinkPolicy(val id: String, val labelRes: Int) {
+    ASK("ask", R.string.settings_open_in_app_ask),
+    ALWAYS("always", R.string.settings_open_in_app_always),
+    NEVER("never", R.string.settings_open_in_app_never),
+    ;
+
+    companion object {
+        val DEFAULT = ASK
+
+        fun fromId(id: String?): ExternalLinkPolicy =
+            entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+/**
+ * Browsing data types the user can clear. GeckoView 162.0.2 exposes these
+ * StorageController.ClearFlags values:
+ *   COOKIES = 1, NETWORK_CACHE = 2, IMAGE_CACHE = 4, DOM_STORAGES = 16,
+ *   AUTH_SESSIONS = 32, PERMISSIONS = 64, ALL_CACHES = 6, SITE_SETTINGS = 192.
+ * There is no GeckoView flag for history or form data in this version; history
+ * is Oxide's own local store.
+ */
+enum class ClearDataType(val id: String, val labelRes: Int, val geckoFlags: Long) {
+    HISTORY("history", R.string.settings_clear_data_type_history, 0L),
+    COOKIES("cookies", R.string.settings_clear_data_type_cookies, 1L or 16L),
+    CACHE("cache", R.string.settings_clear_data_type_cache, 2L or 4L),
+    SITE_SETTINGS("site_settings", R.string.settings_clear_data_type_site_settings, 192L),
+    ;
+
+    companion object {
+        val ALL: Set<ClearDataType> = entries.toSet()
+
+        fun fromIds(ids: Set<String>?): Set<ClearDataType> {
+            if (ids == null) {
+                return ALL
+            }
+            val picked = entries.filter { it.id in ids }.toSet()
+            return picked
+        }
+    }
+}
+
+object ClearDataSelection {
+
+    const val FLAG_HISTORY = 0L
+
+    fun geckoFlags(types: Set<ClearDataType>): Long =
+        types.fold(0L) { flags, type -> flags or type.geckoFlags }
+
+    fun clearsHistory(types: Set<ClearDataType>): Boolean =
+        ClearDataType.HISTORY in types
+}
+
+object TabExpiry {
+
+    /**
+     * Decides which saved tabs are too old under [policy]. Tabs with unknown
+     * timestamps (0, saved by older versions) are treated as fresh so an
+     * upgrade does not wipe an existing session.
+     */
+    fun filterActive(
+        tabs: List<SavedTab>,
+        policy: TabClosePolicy,
+        now: Long,
+    ): List<SavedTab> {
+        val cutoff = policy.cutoff(now) ?: return tabs
+        return tabs.filter { tab ->
+            val lastUsed = if (tab.lastUsed <= 0L) now else tab.lastUsed
+            lastUsed >= cutoff
+        }
+    }
+}

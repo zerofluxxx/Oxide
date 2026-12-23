@@ -32,6 +32,23 @@ class TabStorageTest {
     }
 
     @Test
+    fun roundTripKeepsLastUsedTimestamp() {
+        val withTimestamp = sample.mapIndexed { index, tab ->
+            tab.copy(lastUsed = 1_700_000_000_000L + index)
+        }
+        assertEquals(withTimestamp, TabStorage.decode(TabStorage.encode(withTimestamp)))
+    }
+
+    @Test
+    fun decodeAcceptsLegacySixFieldLines() {
+        val raw = "oxide-tabs-1\n5||0|https://example.com/|Example|"
+        val decoded = TabStorage.decode(raw)
+        assertEquals(1, decoded.size)
+        assertEquals("https://example.com/", decoded.first().url)
+        assertEquals(0L, decoded.first().lastUsed)
+    }
+
+    @Test
     fun roundTripKeepsHomeTab() {
         val home = listOf(
             SavedTab(

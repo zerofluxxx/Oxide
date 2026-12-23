@@ -18,4 +18,10 @@
     <color name="tab_thumbnail_bg">#FF15171B</color>
     <color name="menu_bg">#FF252830</color>
     <color name="menu_divider">#1FFFFFFF</color>
+
+    <color name="settings_divider">#14FFFFFF</color>
+    <color name="switch_track_off">#FF3A3D45</color>
+    <color name="switch_thumb_off">#FF9AA0A6</color>
+    <color name="switch_thumb_on">#FF1B1D22</color>
+    <color name="danger">#FFFF6B6B</color>
 </resources>

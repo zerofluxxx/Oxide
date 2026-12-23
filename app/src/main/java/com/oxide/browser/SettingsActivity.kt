@@ -1,0 +1,803 @@
+package com.oxide.browser
+
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Typeface
+import android.os.Build
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+
+/**
+ * Full-screen settings in the style of Firefox for Android: category headers,
+ * rows that show their active value, switches, and sub-pages for choices.
+ */
+class SettingsActivity : OxideActivity() {
+
+    private lateinit var settings: SettingsStore
+    private lateinit var titleView: TextView
+    private lateinit var contentView: LinearLayout
+    private lateinit var scrollView: ScrollView
+    private lateinit var root: View
+
+    private val screens = ArrayDeque<Screen>()
+    private val toggleRefreshers = ArrayList<() -> Unit>()
+
+    private val defaultBrowserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        refreshToggles()
+    }
+
+    private val backCallback = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            navigateBack()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        settings = SettingsStore(this)
+        setContentView(R.layout.activity_settings)
+
+        root = findViewById(R.id.settings_root)
+        titleView = findViewById(R.id.settings_title)
+        contentView = findViewById(R.id.settings_content)
+        scrollView = findViewById(R.id.settings_scroll)
+        findViewById<View>(R.id.settings_back).setOnClickListener { navigateBack() }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            applyEdgeToEdgeInsets()
+        }
+
+        onBackPressedDispatcher.addCallback(this, backCallback)
+
+        screens.addLast(buildRootScreen())
+        render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::settings.isInitialized) {
+            refreshToggles()
+        }
+    }
+
+    private fun navigateBack() {
+        if (screens.size > 1) {
+            screens.removeLast()
+            render()
+        } else {
+            finish()
+        }
+    }
+
+    private fun push(screen: Screen) {
+        screens.addLast(screen)
+        render()
+    }
+
+    private fun render() {
+        val screen = screens.last()
+        titleView.setText(screen.titleRes)
+        contentView.removeAllViews()
+        toggleRefreshers.clear()
+        scrollView.scrollTo(0, 0)
+
+        var card: LinearLayout? = null
+        var cardHasRows = false
+        for (row in screen.rows()) {
+            if (row is Row.Section) {
+                card = null
+                cardHasRows = false
+                contentView.addView(buildSectionHeader(row.titleRes))
+                continue
+            }
+            if (card == null) {
+                card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = ContextCompat.getDrawable(this@SettingsActivity, R.drawable.bg_settings_card)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        setMargins(dp(16), 0, dp(16), dp(8))
+                    }
+                }
+                contentView.addView(card)
+                cardHasRows = false
+            }
+            val target = card
+            if (cardHasRows) {
+                target.addView(buildDivider())
+            }
+            target.addView(buildRow(row))
+            cardHasRows = true
+        }
+    }
+
+    private fun buildSectionHeader(titleRes: Int): TextView {
+        val header = TextView(this)
+        header.text = getString(titleRes).uppercase()
+        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        header.typeface = Typeface.DEFAULT_BOLD
+        header.letterSpacing = 0.08f
+        header.setTextColor(color(R.color.text_secondary))
+        val first = contentView.childCount == 0
+        header.setPadding(dp(32), if (first) dp(14) else dp(24), dp(16), dp(8))
+        return header
+    }
+
+    private fun buildDivider(): View {
+        val divider = View(this)
+        divider.setBackgroundColor(color(R.color.settings_divider))
+        divider.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(1),
+        ).apply {
+            marginStart = dp(16)
+        }
+        return divider
+    }
+
+    private fun buildRow(row: Row): View {
+        return when (row) {
+            is Row.Section -> error("sections are handled by render()")
+            is Row.Toggle -> buildToggleRow(row)
+            is Row.Value -> buildValueRow(row)
+            is Row.Choice -> buildChoiceRow(row)
+            is Row.Action -> buildActionRow(row)
+            is Row.Info -> buildInfoRow(row)
+        }
+    }
+
+    private fun baseRow(clickable: Boolean): LinearLayout {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.minimumHeight = dp(56)
+        row.setPadding(dp(16), dp(10), dp(16), dp(10))
+        row.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        )
+        if (clickable) {
+            row.isClickable = true
+            row.isFocusable = true
+            val value = TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)
+            if (value.resourceId != 0) {
+                row.setBackgroundResource(value.resourceId)
+            }
+        }
+        return row
+    }
+
+    private fun textColumn(titleRes: Int, subtitle: CharSequence?, subtitleColor: Int): LinearLayout {
+        val column = LinearLayout(this)
+        column.orientation = LinearLayout.VERTICAL
+        column.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+
+        val title = TextView(this)
+        title.setText(titleRes)
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        title.setTextColor(color(R.color.text_primary))
+        title.maxLines = 1
+        title.ellipsize = android.text.TextUtils.TruncateAt.END
+        column.addView(title)
+
+        if (!subtitle.isNullOrEmpty()) {
+            val summary = TextView(this)
+            summary.text = subtitle
+            summary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            summary.setTextColor(subtitleColor)
+            summary.maxLines = 2
+            summary.setPadding(0, dp(2), 0, 0)
+            column.addView(summary)
+        }
+        return column
+    }
+
+    private fun buildToggleRow(row: Row.Toggle): View {
+        val view = baseRow(clickable = true)
+        view.addView(textColumn(row.titleRes, row.summaryRes?.let(::getString), color(R.color.text_secondary)))
+
+        val toggle = Switch(this)
+        toggle.showText = false
+        toggle.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            marginStart = dp(12)
+        }
+        toggle.trackTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(color(R.color.accent), color(R.color.switch_track_off)),
+        )
+        toggle.thumbTintList = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(color(R.color.switch_thumb_on), color(R.color.switch_thumb_off)),
+        )
+
+        var updating = false
+        val setChecked = { checked: Boolean ->
+            updating = true
+            toggle.isChecked = checked
+            updating = false
+        }
+        setChecked(row.checked())
+        toggle.setOnCheckedChangeListener { _, checked ->
+            if (!updating) {
+                row.onChange(checked)
+            }
+        }
+        view.setOnClickListener { toggle.toggle() }
+        view.addView(toggle)
+        toggleRefreshers.add { setChecked(row.checked()) }
+        return view
+    }
+
+    private fun buildValueRow(row: Row.Value): View {
+        val view = baseRow(clickable = true)
+        val subtitle = row.value().toString()
+        view.addView(textColumn(row.titleRes, subtitle.ifEmpty { null }, color(R.color.accent)))
+        view.addView(chevron())
+        view.setOnClickListener { row.onClick() }
+        return view
+    }
+
+    private fun buildChoiceRow(row: Row.Choice): View {
+        val view = baseRow(clickable = true)
+        view.addView(
+            textColumn(
+                row.titleRes,
+                row.summaryRes?.let(::getString),
+                color(R.color.text_secondary),
+            ),
+        )
+        val check = ImageView(this)
+        check.setImageResource(R.drawable.ic_check)
+        check.imageTintList = ColorStateList.valueOf(color(R.color.accent))
+        val size = dp(20)
+        check.layoutParams = LinearLayout.LayoutParams(size, size).apply {
+            marginStart = dp(12)
+        }
+        check.visibility = if (row.selected) View.VISIBLE else View.INVISIBLE
+        view.addView(check)
+        view.isSelected = row.selected
+        view.setOnClickListener { row.onClick() }
+        return view
+    }
+
+    private fun buildActionRow(row: Row.Action): View {
+        val view = baseRow(clickable = true)
+        view.gravity = Gravity.CENTER
+        val label = TextView(this)
+        label.setText(row.titleRes)
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        label.typeface = Typeface.DEFAULT_BOLD
+        label.setTextColor(color(if (row.destructive) R.color.danger else R.color.accent))
+        view.addView(label)
+        view.setOnClickListener { row.onClick() }
+        return view
+    }
+
+    private fun buildInfoRow(row: Row.Info): View {
+        val view = baseRow(clickable = false)
+        view.addView(textColumn(row.titleRes, row.value, color(R.color.text_secondary)))
+        return view
+    }
+
+    private fun chevron(): ImageView {
+        val chevron = ImageView(this)
+        chevron.setImageResource(R.drawable.ic_chevron_right)
+        chevron.imageTintList = ColorStateList.valueOf(color(R.color.text_secondary))
+        val size = dp(20)
+        chevron.layoutParams = LinearLayout.LayoutParams(size, size).apply {
+            marginStart = dp(8)
+        }
+        return chevron
+    }
+
+    private fun refreshToggles() {
+        for (refresh in toggleRefreshers.toList()) {
+            refresh()
+        }
+    }
+
+    // --- Screens ----------------------------------------------------------
+
+    private fun buildRootScreen(): Screen = Screen(R.string.settings_title) {
+        buildList {
+            add(Row.Section(R.string.settings_section_general))
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_search_title,
+                    value = { getString(settings.searchEngine.labelRes) },
+                    onClick = { push(buildSearchEngineScreen()) },
+                ),
+            )
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_tab_title,
+                    value = { getString(settings.tabClosePolicy.labelRes) },
+                    onClick = { push(buildTabCloseScreen()) },
+                ),
+            )
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_startup_title,
+                    value = { getString(settings.startPageMode.labelRes) },
+                    onClick = { push(buildStartPageScreen()) },
+                ),
+            )
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_language_title,
+                    value = { getString(settings.language.labelRes) },
+                    onClick = { push(buildLanguageScreen()) },
+                ),
+            )
+            if (DefaultBrowser.isSupported(this@SettingsActivity)) {
+                add(
+                    Row.Toggle(
+                        titleRes = R.string.settings_default_browser_title,
+                        summaryRes = R.string.settings_default_browser_summary,
+                        checked = { DefaultBrowser.isDefault(this@SettingsActivity) },
+                        onChange = { enable -> requestDefaultBrowser(enable) },
+                    ),
+                )
+            }
+
+            add(Row.Section(R.string.settings_section_privacy))
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_https_only_title,
+                    value = { getString(settings.httpsOnlyMode.labelRes) },
+                    onClick = { push(buildHttpsOnlyScreen()) },
+                ),
+            )
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_doh_title,
+                    value = { getString(settings.dohProvider.labelRes) },
+                    onClick = { push(buildDohScreen()) },
+                ),
+            )
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_tracking_title,
+                    value = { getString(settings.trackingProtection.labelRes) },
+                    onClick = { push(buildTrackingScreen()) },
+                ),
+            )
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_site_permissions_title,
+                    value = { sitePermissionsValue() },
+                    onClick = { push(buildSitePermissionsScreen()) },
+                ),
+            )
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_clear_data_title,
+                    value = { getString(R.string.settings_clear_data_summary) },
+                    onClick = { push(buildClearDataScreen()) },
+                ),
+            )
+            add(
+                Row.Toggle(
+                    titleRes = R.string.settings_clear_on_exit_title,
+                    summaryRes = R.string.settings_clear_on_exit_summary,
+                    checked = { settings.clearOnExit },
+                    onChange = { enabled ->
+                        settings.clearOnExit = enabled
+                        settings.pendingClearOnExit = enabled
+                    },
+                ),
+            )
+
+            add(Row.Section(R.string.settings_section_advanced))
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_open_in_app_title,
+                    value = { getString(settings.externalLinkPolicy.labelRes) },
+                    onClick = { push(buildExternalLinksScreen()) },
+                ),
+            )
+            add(
+                Row.Toggle(
+                    titleRes = R.string.settings_remote_debugging_title,
+                    summaryRes = R.string.settings_remote_debugging_summary,
+                    checked = { settings.remoteDebugging },
+                    onChange = { enabled ->
+                        settings.remoteDebugging = enabled
+                        applyRuntimeSettings()
+                    },
+                ),
+            )
+
+            add(Row.Section(R.string.settings_section_about))
+            add(
+                Row.Info(
+                    titleRes = R.string.settings_about_version,
+                    value = VersionInfo.display(oxideVersion()),
+                ),
+            )
+            add(
+                Row.Info(
+                    titleRes = R.string.settings_about_geckoview,
+                    value = VersionInfo.display(org.mozilla.geckoview.BuildConfig.MOZ_APP_VERSION),
+                ),
+            )
+        }
+    }
+
+    private fun buildExternalLinksScreen(): Screen = Screen(R.string.settings_open_in_app_title) {
+        ExternalLinkPolicy.entries.map { policy ->
+            Row.Choice(
+                titleRes = policy.labelRes,
+                selected = settings.externalLinkPolicy == policy,
+                onClick = {
+                    settings.externalLinkPolicy = policy
+                    popAndRefresh()
+                },
+            )
+        }
+    }
+
+    private fun oxideVersion(): String? = try {
+        packageManager.getPackageInfo(packageName, 0).versionName
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun sitePermissionsValue(): CharSequence {
+        val policies = SitePermissionType.entries
+            .map { settings.sitePermission(it) }
+            .toSet()
+        return if (policies.size == 1) {
+            getString(policies.first().labelRes)
+        } else {
+            getString(R.string.settings_site_permissions_mixed)
+        }
+    }
+
+    private fun buildHttpsOnlyScreen(): Screen = Screen(R.string.settings_https_only_title) {
+        HttpsOnlyMode.entries.map { mode ->
+            Row.Choice(
+                titleRes = mode.labelRes,
+                selected = settings.httpsOnlyMode == mode,
+                onClick = {
+                    settings.httpsOnlyMode = mode
+                    applyRuntimeSettings()
+                    popAndRefresh()
+                },
+            )
+        }
+    }
+
+    private fun buildDohScreen(): Screen = Screen(R.string.settings_doh_title) {
+        buildList {
+            for (provider in DohProvider.entries) {
+                add(
+                    Row.Choice(
+                        titleRes = provider.labelRes,
+                        selected = settings.dohProvider == provider,
+                        onClick = {
+                            if (provider == DohProvider.CUSTOM &&
+                                DohProvider.normalizeCustomUri(settings.dohCustomUri) == null
+                            ) {
+                                showCustomDohDialog()
+                            } else {
+                                settings.dohProvider = provider
+                                applyRuntimeSettings()
+                                popAndRefresh()
+                            }
+                        },
+                    ),
+                )
+            }
+            if (settings.dohProvider == DohProvider.CUSTOM) {
+                add(
+                    Row.Value(
+                        titleRes = R.string.settings_doh_custom_title,
+                        value = { settings.dohCustomUri },
+                        onClick = { showCustomDohDialog() },
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun buildTrackingScreen(): Screen = Screen(R.string.settings_tracking_title) {
+        TrackingProtection.entries.map { level ->
+            Row.Choice(
+                titleRes = level.labelRes,
+                selected = settings.trackingProtection == level,
+                onClick = {
+                    settings.trackingProtection = level
+                    applyRuntimeSettings()
+                    popAndRefresh()
+                },
+            )
+        }
+    }
+
+    private fun buildSitePermissionsScreen(): Screen =
+        Screen(R.string.settings_site_permissions_title) {
+            SitePermissionType.entries.map { type ->
+                Row.Value(
+                    titleRes = type.labelRes,
+                    value = { getString(settings.sitePermission(type).labelRes) },
+                    onClick = { push(buildSitePermissionPolicyScreen(type)) },
+                )
+            }
+        }
+
+    private fun buildSitePermissionPolicyScreen(type: SitePermissionType): Screen =
+        Screen(type.labelRes) {
+            SitePermissionPolicy.entries.map { policy ->
+                Row.Choice(
+                    titleRes = policy.labelRes,
+                    selected = settings.sitePermission(type) == policy,
+                    onClick = {
+                        settings.setSitePermission(type, policy)
+                        popAndRefresh()
+                    },
+                )
+            }
+        }
+
+    private fun buildClearDataScreen(): Screen = Screen(R.string.settings_clear_data_title) {
+        buildList {
+            for (type in ClearDataType.entries) {
+                add(
+                    Row.Toggle(
+                        titleRes = type.labelRes,
+                        summaryRes = null,
+                        checked = { type in settings.clearDataTypes },
+                        onChange = { enabled ->
+                            val current = settings.clearDataTypes.toMutableSet()
+                            if (enabled) {
+                                current.add(type)
+                            } else {
+                                current.remove(type)
+                            }
+                            settings.clearDataTypes = current
+                        },
+                    ),
+                )
+            }
+            add(
+                Row.Action(
+                    titleRes = R.string.settings_clear_data_button,
+                    destructive = true,
+                    onClick = { confirmClearData() },
+                ),
+            )
+        }
+    }
+
+    private fun showCustomDohDialog() {
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            hint = getString(R.string.settings_doh_custom_hint)
+            setText(settings.dohCustomUri)
+            setSingleLine(true)
+            setTextColor(color(R.color.text_primary))
+            setHintTextColor(color(R.color.text_secondary))
+        }
+        val container = FrameLayout(this).apply {
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(input)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.settings_doh_custom_title)
+            .setView(container)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val normalized = DohProvider.normalizeCustomUri(input.text.toString())
+                if (normalized == null) {
+                    Toast.makeText(
+                        this,
+                        R.string.settings_doh_custom_invalid,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    settings.dohCustomUri = normalized
+                    settings.dohProvider = DohProvider.CUSTOM
+                    applyRuntimeSettings()
+                    dialog.dismiss()
+                    popAndRefresh()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun confirmClearData() {
+        if (settings.clearDataTypes.isEmpty()) {
+            Toast.makeText(this, R.string.settings_clear_data_none, Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.settings_clear_data_confirm_title)
+            .setMessage(R.string.settings_clear_data_confirm_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.clear_data_confirm) { _, _ ->
+                BrowsingDataCleaner.clear(this, settings.clearDataTypes) { success ->
+                    Toast.makeText(
+                        this,
+                        if (success) R.string.clear_data_done else R.string.clear_data_failed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+            .show()
+    }
+
+    private fun applyRuntimeSettings() {
+        GeckoConfig.applyRuntimeSettings(
+            (application as OxideApplication).runtime,
+            settings,
+        )
+    }
+
+    private fun buildSearchEngineScreen(): Screen = Screen(R.string.settings_search_engine_title) {
+        SearchEngine.entries.map { engine ->
+            Row.Choice(
+                titleRes = engine.labelRes,
+                selected = settings.searchEngine == engine,
+                onClick = {
+                    settings.searchEngine = engine
+                    popAndRefresh()
+                },
+            )
+        }
+    }
+
+    private fun buildTabCloseScreen(): Screen = Screen(R.string.settings_tabs_auto_close) {
+        TabClosePolicy.entries.map { policy ->
+            Row.Choice(
+                titleRes = policy.labelRes,
+                selected = settings.tabClosePolicy == policy,
+                onClick = {
+                    settings.tabClosePolicy = policy
+                    popAndRefresh()
+                },
+            )
+        }
+    }
+
+    private fun buildStartPageScreen(): Screen = Screen(R.string.settings_startup_title) {
+        StartPageMode.entries.map { mode ->
+            Row.Choice(
+                titleRes = mode.labelRes,
+                selected = settings.startPageMode == mode,
+                onClick = {
+                    settings.startPageMode = mode
+                    popAndRefresh()
+                },
+            )
+        }
+    }
+
+    private fun buildLanguageScreen(): Screen = Screen(R.string.settings_language_title) {
+        AppLanguage.entries.map { language ->
+            Row.Choice(
+                titleRes = language.labelRes,
+                selected = settings.language == language,
+                onClick = {
+                    if (settings.language != language) {
+                        settings.language = language
+                        applyRuntimeSettings()
+                        recreate()
+                    } else {
+                        popAndRefresh()
+                    }
+                },
+            )
+        }
+    }
+
+    private fun popAndRefresh() {
+        if (screens.size > 1) {
+            screens.removeLast()
+        }
+        render()
+    }
+
+    private fun requestDefaultBrowser(enable: Boolean) {
+        if (!enable) {
+            refreshToggles()
+            return
+        }
+        val intent: Intent = DefaultBrowser.requestIntent(this) ?: run {
+            refreshToggles()
+            return
+        }
+        try {
+            defaultBrowserLauncher.launch(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, R.string.settings_default_browser_failed, Toast.LENGTH_SHORT).show()
+            refreshToggles()
+        }
+    }
+
+    private fun applyEdgeToEdgeInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
+            )
+            view.updatePadding(
+                left = bars.left,
+                top = bars.top,
+                right = bars.right,
+                bottom = bars.bottom,
+            )
+            insets
+        }
+    }
+
+    private fun color(resId: Int): Int = ContextCompat.getColor(this, resId)
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    // --- Row model --------------------------------------------------------
+
+    private class Screen(val titleRes: Int, val rows: () -> List<Row>)
+
+    private sealed class Row {
+        class Section(val titleRes: Int) : Row()
+
+        class Toggle(
+            val titleRes: Int,
+            val summaryRes: Int?,
+            val checked: () -> Boolean,
+            val onChange: (Boolean) -> Unit,
+        ) : Row()
+
+        class Value(
+            val titleRes: Int,
+            val value: () -> CharSequence,
+            val onClick: () -> Unit,
+        ) : Row()
+
+        class Choice(
+            val titleRes: Int,
+            val selected: Boolean,
+            val onClick: () -> Unit,
+            val summaryRes: Int? = null,
+        ) : Row()
+
+        class Action(
+            val titleRes: Int,
+            val destructive: Boolean = false,
+            val onClick: () -> Unit,
+        ) : Row()
+
+        class Info(val titleRes: Int, val value: CharSequence) : Row()
+    }
+}

@@ -1,0 +1,116 @@
+package com.oxide.browser
+
+import android.content.Context
+import android.content.SharedPreferences
+
+/**
+ * Persistent user settings. Every value has a default and an id string so it
+ * survives restarts and can be mapped from UI choices.
+ */
+class SettingsStore(context: Context) {
+
+    private val appContext = context.applicationContext ?: context
+    private val prefs: SharedPreferences =
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    init {
+        migrateLegacySearchEngine()
+    }
+
+    private fun migrateLegacySearchEngine() {
+        if (prefs.contains(KEY_SEARCH_ENGINE)) {
+            return
+        }
+        val legacy = appContext.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_SEARCH_ENGINE, null)
+        if (legacy != null) {
+            prefs.edit().putString(KEY_SEARCH_ENGINE, legacy).apply()
+        }
+    }
+
+    var searchEngine: SearchEngine
+        get() = SearchEngine.fromId(prefs.getString(KEY_SEARCH_ENGINE, null))
+        set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.id).apply()
+
+    var tabClosePolicy: TabClosePolicy
+        get() = TabClosePolicy.fromId(prefs.getString(KEY_TAB_CLOSE_POLICY, null))
+        set(value) = prefs.edit().putString(KEY_TAB_CLOSE_POLICY, value.id).apply()
+
+    var startPageMode: StartPageMode
+        get() = StartPageMode.fromId(prefs.getString(KEY_START_PAGE_MODE, null))
+        set(value) = prefs.edit().putString(KEY_START_PAGE_MODE, value.id).apply()
+
+    var language: AppLanguage
+        get() = AppLanguage.fromId(prefs.getString(KEY_LANGUAGE, null))
+        set(value) = prefs.edit().putString(KEY_LANGUAGE, value.id).apply()
+
+    var httpsOnlyMode: HttpsOnlyMode
+        get() = HttpsOnlyMode.fromId(prefs.getString(KEY_HTTPS_ONLY, null))
+        set(value) = prefs.edit().putString(KEY_HTTPS_ONLY, value.id).apply()
+
+    var dohProvider: DohProvider
+        get() = DohProvider.fromId(prefs.getString(KEY_DOH_PROVIDER, null))
+        set(value) = prefs.edit().putString(KEY_DOH_PROVIDER, value.id).apply()
+
+    var dohCustomUri: String
+        get() = prefs.getString(KEY_DOH_CUSTOM_URI, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_DOH_CUSTOM_URI, value).apply()
+
+    var trackingProtection: TrackingProtection
+        get() = TrackingProtection.fromId(prefs.getString(KEY_TRACKING_PROTECTION, null))
+        set(value) = prefs.edit().putString(KEY_TRACKING_PROTECTION, value.id).apply()
+
+    var clearOnExit: Boolean
+        get() = prefs.getBoolean(KEY_CLEAR_ON_EXIT, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLEAR_ON_EXIT, value).apply()
+
+    var pendingClearOnExit: Boolean
+        get() = prefs.getBoolean(KEY_PENDING_CLEAR, false)
+        set(value) = prefs.edit().putBoolean(KEY_PENDING_CLEAR, value).apply()
+
+    var remoteDebugging: Boolean
+        get() = prefs.getBoolean(KEY_REMOTE_DEBUGGING, false)
+        set(value) = prefs.edit().putBoolean(KEY_REMOTE_DEBUGGING, value).apply()
+
+    var externalLinkPolicy: ExternalLinkPolicy
+        get() = ExternalLinkPolicy.fromId(prefs.getString(KEY_EXTERNAL_LINKS, null))
+        set(value) = prefs.edit().putString(KEY_EXTERNAL_LINKS, value.id).apply()
+
+    var clearDataTypes: Set<ClearDataType>
+        get() = ClearDataType.fromIds(prefs.getStringSet(KEY_CLEAR_TYPES, null))
+        set(value) {
+            prefs.edit()
+                .putStringSet(KEY_CLEAR_TYPES, value.mapTo(HashSet()) { it.id })
+                .apply()
+        }
+
+    fun sitePermission(type: SitePermissionType): SitePermissionPolicy =
+        SitePermissionPolicy.fromId(prefs.getString(sitePermissionKey(type), null))
+
+    fun setSitePermission(type: SitePermissionType, policy: SitePermissionPolicy) {
+        prefs.edit().putString(sitePermissionKey(type), policy.id).apply()
+    }
+
+    private fun sitePermissionKey(type: SitePermissionType): String =
+        "$KEY_SITE_PERMISSION_PREFIX${type.id}"
+
+    private companion object {
+        const val PREFS_NAME = "oxide_settings"
+        const val LEGACY_PREFS_NAME = "oxide_tabs"
+
+        const val KEY_SEARCH_ENGINE = "search_engine"
+        const val KEY_TAB_CLOSE_POLICY = "tab_close_policy"
+        const val KEY_START_PAGE_MODE = "start_page_mode"
+        const val KEY_LANGUAGE = "language"
+        const val KEY_HTTPS_ONLY = "https_only_mode"
+        const val KEY_DOH_PROVIDER = "doh_provider"
+        const val KEY_DOH_CUSTOM_URI = "doh_custom_uri"
+        const val KEY_TRACKING_PROTECTION = "tracking_protection"
+        const val KEY_CLEAR_ON_EXIT = "clear_on_exit"
+        const val KEY_PENDING_CLEAR = "pending_clear_on_exit"
+        const val KEY_REMOTE_DEBUGGING = "remote_debugging"
+        const val KEY_EXTERNAL_LINKS = "external_link_policy"
+        const val KEY_CLEAR_TYPES = "clear_data_types"
+        const val KEY_SITE_PERMISSION_PREFIX = "site_permission_"
+    }
+}

@@ -12,7 +12,6 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -23,7 +22,7 @@ import androidx.recyclerview.widget.RecyclerView
  * Shows either local history or local bookmarks. Tapping an entry returns its
  * URL to the browser; the trash button deletes it from the local store.
  */
-class LibraryActivity : ComponentActivity() {
+class LibraryActivity : OxideActivity() {
 
     private lateinit var titleView: TextView
     private lateinit var clearButton: ImageButton
