@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="toolbar_padding_h">4dp</dimen>
+    <dimen name="toolbar_padding_v">6dp</dimen>
+    <dimen name="toolbar_button_size">44dp</dimen>
+    <dimen name="address_bar_height">40dp</dimen>
+    <dimen name="progress_height">2dp</dimen>
+</resources>
