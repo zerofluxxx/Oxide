@@ -7,19 +7,15 @@ import java.net.URLEncoder
  *
  * - full URLs with a scheme are used as-is
  * - things that look like a host or an IP go through https:// (http:// for localhost)
- * - anything else becomes a DuckDuckGo search
+ * - anything else becomes a search on the selected search engine
  */
 object UrlUtils {
-
-    const val HOME_URL = "https://duckduckgo.com/"
-
-    private const val SEARCH_URL = "https://duckduckgo.com/?q="
 
     private val SCHEME_WITH_AUTHORITY = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*")
     private val OTHER_SCHEME = Regex("^(about|data|javascript|file|blob|view-source):.*")
     private val IPV4 = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
 
-    fun toUri(rawInput: String): String {
+    fun toUri(rawInput: String, searchEngine: SearchEngine = SearchEngine.DEFAULT): String {
         val input = rawInput.trim()
         if (input.isEmpty()) {
             return ""
@@ -35,7 +31,7 @@ object UrlUtils {
             return scheme + input
         }
 
-        return SEARCH_URL + URLEncoder.encode(input, "UTF-8")
+        return searchEngine.searchUrl + URLEncoder.encode(input, "UTF-8")
     }
 
     /** "example.com/path" yes, "hello world" no. */

@@ -16,4 +16,6 @@
     <color name="tab_card_bg">#FF24272E</color>
     <color name="tab_card_active_bg">#FF2A2340</color>
     <color name="tab_thumbnail_bg">#FF15171B</color>
+    <color name="menu_bg">#FF252830</color>
+    <color name="menu_divider">#1FFFFFFF</color>
 </resources>

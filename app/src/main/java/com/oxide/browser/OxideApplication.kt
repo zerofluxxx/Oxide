@@ -3,6 +3,7 @@ package com.oxide.browser
 import android.app.Application
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import java.io.File
 
 /**
  * Holds the single [GeckoRuntime] for the whole application.
@@ -18,5 +19,13 @@ class OxideApplication : Application() {
             .consoleOutput(false)
             .build()
         GeckoRuntime.create(this, settings).also { FaviconLoader.init(it) }
+    }
+
+    val history: HistoryStore by lazy {
+        HistoryStore(File(filesDir, "history.txt"))
+    }
+
+    val bookmarks: BookmarkStore by lazy {
+        BookmarkStore(File(filesDir, "bookmarks.txt"))
     }
 }

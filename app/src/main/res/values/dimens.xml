@@ -4,6 +4,7 @@
     <dimen name="toolbar_padding_v">6dp</dimen>
     <dimen name="toolbar_button_size">44dp</dimen>
     <dimen name="address_bar_height">40dp</dimen>
+    <dimen name="home_search_height">48dp</dimen>
     <dimen name="progress_height">2dp</dimen>
     <dimen name="tab_count_size">40dp</dimen>
     <dimen name="panel_padding_h">12dp</dimen>
@@ -13,4 +14,11 @@
     <dimen name="tab_close_size">40dp</dimen>
     <dimen name="tab_thumbnail_height">118dp</dimen>
     <dimen name="tab_fab_size">52dp</dimen>
+    <dimen name="browser_menu_width">312dp</dimen>
+    <dimen name="browser_menu_icon_size">44dp</dimen>
+    <dimen name="browser_menu_icon_row_height">56dp</dimen>
+    <dimen name="browser_menu_row_height">48dp</dimen>
+    <dimen name="browser_menu_icon_gap">14dp</dimen>
+    <dimen name="find_bar_height">52dp</dimen>
+    <dimen name="find_field_height">36dp</dimen>
 </resources>

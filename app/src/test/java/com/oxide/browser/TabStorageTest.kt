@@ -32,6 +32,21 @@ class TabStorageTest {
     }
 
     @Test
+    fun roundTripKeepsHomeTab() {
+        val home = listOf(
+            SavedTab(
+                id = 3L,
+                url = "",
+                title = "",
+                state = null,
+                openerId = null,
+                openedFromLink = false,
+            ),
+        )
+        assertEquals(home, TabStorage.decode(TabStorage.encode(home)))
+    }
+
+    @Test
     fun encodeDecodeEmptyList() {
         assertEquals(emptyList<SavedTab>(), TabStorage.decode(TabStorage.encode(emptyList())))
     }

@@ -1,15 +1,29 @@
 package com.oxide.browser
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.app.AlertDialog
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.Interpolator
+import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -18,11 +32,14 @@ import android.widget.ImageView
 import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnLayout
 import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -31,8 +48,10 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.StorageController
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.max
 
 /**
  * One tab: its own GeckoSession plus the bits of UI state we need to draw the
@@ -44,13 +63,16 @@ private class BrowserTab(
     val isPrivate: Boolean,
     val openedFromLink: Boolean,
     val openerId: Long?,
-    val session: GeckoSession,
+    var session: GeckoSession,
 ) {
+    /** True while this tab shows the native home page instead of a web page. */
+    var isHome: Boolean = true
     var url: String = ""
     var title: String = ""
     var sessionState: String? = null
     var canGoBack: Boolean = false
     var canGoForward: Boolean = false
+    var loading: Boolean = false
 
     /** Small thumbnail shown in the tab tray. Never written to disk for private tabs. */
     var thumbnail: Bitmap? = null
@@ -60,15 +82,30 @@ private class BrowserTab(
     var closed: Boolean = false
 }
 
+/**
+ * A tab switch that is waiting for its first painted frame before the
+ * transition thumbnail is removed.
+ */
+private class PageReveal(val tab: BrowserTab) {
+    var growDone: Boolean = false
+    var painted: Boolean = false
+    var revealing: Boolean = false
+    var timeout: Runnable? = null
+}
+
+private enum class PanelState { HIDDEN, OPENING, SHOWN, CLOSING }
+
 class MainActivity : ComponentActivity() {
 
     private lateinit var root: View
     private lateinit var toolbar: View
     private lateinit var content: View
     private lateinit var addressBar: EditText
-    private lateinit var backButton: ImageButton
-    private lateinit var forwardButton: ImageButton
-    private lateinit var reloadButton: ImageButton
+    private lateinit var homeButton: ImageButton
+    private lateinit var toolbarMenu: ImageButton
+    private lateinit var toolbarSpacer: View
+    private lateinit var homePage: View
+    private lateinit var homeSearch: EditText
     private lateinit var progressBar: ProgressBar
     private lateinit var geckoView: GeckoView
     private lateinit var tabCountButton: TextView
@@ -85,14 +122,49 @@ class MainActivity : ComponentActivity() {
     private lateinit var tabGrid: RecyclerView
     private lateinit var tabEmpty: TextView
     private lateinit var tabAdapter: TabAdapter
+    private lateinit var transitionLayer: View
+    private lateinit var transitionImage: ImageView
+    private lateinit var findBar: View
+    private lateinit var findInput: EditText
+    private lateinit var findCount: TextView
+    private lateinit var findPrevious: ImageButton
+    private lateinit var findNext: ImageButton
 
-    private lateinit var runtime: GeckoRuntime
+    private val runtime: GeckoRuntime
+        get() = (application as OxideApplication).runtime
+    private val history: HistoryStore
+        get() = (application as OxideApplication).history
+    private val bookmarks: BookmarkStore
+        get() = (application as OxideApplication).bookmarks
     private lateinit var prefs: SharedPreferences
+    private var browserMenu: BrowserMenu? = null
+
+    private val libraryLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val url = result.data?.getStringExtra(LibraryActivity.EXTRA_URL).orEmpty()
+            val tab = currentTab
+            if (url.isNotEmpty() && tab != null) {
+                loadUri(tab, url)
+            }
+        }
+    }
 
     private val tabs = ArrayList<BrowserTab>()
     private var currentTab: BrowserTab? = null
     private var nextTabId = 1L
     private var showingPrivate = false
+
+    private var panelState = PanelState.HIDDEN
+    private var panelToken = 0
+    private var transitionAnimator: Animator? = null
+    private var transitionPreview: Bitmap? = null
+    private var newTabSnapshot: Bitmap? = null
+    private var pageReveal: PageReveal? = null
+
+    private val transitionMatrix = Matrix()
+    private val fastOutSlowIn: Interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
 
     private val thumbnailExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -116,9 +188,11 @@ class MainActivity : ComponentActivity() {
         toolbar = findViewById(R.id.toolbar)
         content = findViewById(R.id.content)
         addressBar = findViewById(R.id.address_bar)
-        backButton = findViewById(R.id.back)
-        forwardButton = findViewById(R.id.forward)
-        reloadButton = findViewById(R.id.reload)
+        homeButton = findViewById(R.id.home_button)
+        toolbarMenu = findViewById(R.id.toolbar_menu)
+        toolbarSpacer = findViewById(R.id.toolbar_spacer)
+        homePage = findViewById(R.id.home_page)
+        homeSearch = findViewById(R.id.home_search)
         progressBar = findViewById(R.id.progress)
         geckoView = findViewById(R.id.geckoview)
         tabCountButton = findViewById(R.id.tab_count)
@@ -134,41 +208,32 @@ class MainActivity : ComponentActivity() {
         segmentNormalIndicator = findViewById(R.id.segment_normal_indicator)
         tabGrid = findViewById(R.id.tab_grid)
         tabEmpty = findViewById(R.id.tab_empty)
+        transitionLayer = findViewById(R.id.tab_transition)
+        transitionImage = findViewById(R.id.tab_transition_thumbnail)
+        findBar = findViewById(R.id.find_bar)
+        findInput = findViewById(R.id.find_input)
+        findCount = findViewById(R.id.find_count)
+        findPrevious = findViewById(R.id.find_previous)
+        findNext = findViewById(R.id.find_next)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             applyEdgeToEdgeInsets()
         }
 
-        backButton.isEnabled = false
-        forwardButton.isEnabled = false
-
-        backButton.setOnClickListener { handleBack() }
-        forwardButton.setOnClickListener { currentTab?.session?.goForward() }
-        reloadButton.setOnClickListener { currentTab?.session?.reload() }
+        homeButton.setOnClickListener { goHome() }
+        toolbarMenu.setOnClickListener { showBrowserMenu(it) }
         tabCountButton.setOnClickListener { toggleTabPanel() }
 
-        addressBar.setOnFocusChangeListener { _, hasFocus ->
-            if (hasFocus) {
-                addressBar.selectAll()
-            }
-        }
-        addressBar.setOnEditorActionListener { _, actionId, event ->
-            val enterPressed = event != null &&
-                event.keyCode == KeyEvent.KEYCODE_ENTER &&
-                event.action == KeyEvent.ACTION_DOWN
-            if (actionId == EditorInfo.IME_ACTION_GO || enterPressed) {
-                navigate(addressBar.text.toString())
-                true
-            } else {
-                false
-            }
-        }
+        setupAddressInput(addressBar)
+        setupAddressInput(homeSearch)
+        setupFindBar()
 
         tabAdapter = TabAdapter()
         tabGrid.layoutManager = GridLayoutManager(this, 2)
         tabGrid.adapter = tabAdapter
         // Swallow touches so clicks do not fall through to the browser chrome.
         tabPanel.setOnClickListener { }
+        transitionLayer.setOnClickListener { }
 
         findViewById<View>(R.id.close_tab_panel).setOnClickListener { hideTabPanel() }
         findViewById<View>(R.id.new_tab_button).setOnClickListener {
@@ -178,8 +243,6 @@ class MainActivity : ComponentActivity() {
         segmentPrivate.setOnClickListener { setSegment(privateSegment = true) }
         segmentNormal.setOnClickListener { setSegment(privateSegment = false) }
 
-        runtime = (application as OxideApplication).runtime
-
         restoreTabs()
         refreshChrome()
         refreshTabsUi()
@@ -188,12 +251,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        browserMenu?.dismiss()
+        browserMenu = null
         persistTabs()
         super.onStop()
     }
 
     override fun onDestroy() {
         persistTabs()
+        shutdownTransitions()
         persistHandler.removeCallbacksAndMessages(null)
         uiHandler.removeCallbacksAndMessages(null)
         thumbnailExecutor.shutdownNow()
@@ -217,9 +283,7 @@ class MainActivity : ComponentActivity() {
         if (savedTabs.isEmpty()) {
             val tab = buildTab(isPrivate = false, openedFromLink = false, openerId = null)
             tabs.add(tab)
-            tab.session.open(runtime)
             selectTab(tab)
-            tab.session.loadUri(UrlUtils.HOME_URL)
             return
         }
 
@@ -236,18 +300,26 @@ class MainActivity : ComponentActivity() {
             )
             tab.url = saved.url
             tab.title = saved.title
-            tab.thumbnail = ThumbnailStore.load(ThumbnailStore.fileFor(cacheDir, tab.id))
             attachDelegates(tab)
             tabs.add(tab)
-            tab.session.open(runtime)
 
             val state = saved.state?.let { GeckoSession.SessionState.fromString(it) }
             if (state != null) {
+                tab.isHome = false
+                ensureSessionOpen(tab)
                 tab.session.restoreState(state)
             } else if (saved.url.isNotEmpty()) {
+                tab.isHome = false
+                ensureSessionOpen(tab)
                 tab.session.loadUri(saved.url)
             } else {
-                tab.session.loadUri(UrlUtils.HOME_URL)
+                tab.isHome = true
+            }
+
+            if (tab.isHome) {
+                ThumbnailStore.delete(ThumbnailStore.fileFor(cacheDir, tab.id))
+            } else {
+                tab.thumbnail = ThumbnailStore.load(ThumbnailStore.fileFor(cacheDir, tab.id))
             }
 
             if (saved.id == selectedId) {
@@ -273,13 +345,25 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openNewTab(isPrivate: Boolean) {
+        if (panelState == PanelState.OPENING || panelState == PanelState.CLOSING || pageReveal != null) {
+            return
+        }
         val parent = currentTab
         val tab = buildTab(isPrivate = isPrivate, openedFromLink = false, openerId = parent?.id)
-        tab.session.open(runtime)
         tabs.add(tab)
+
+        val panelShown = panelState == PanelState.SHOWN && tabPanel.visibility == View.VISIBLE
+        val animate = panelShown && animationsEnabled()
+        val snapshot = if (animate) snapshotPanel() else null
+        if (panelShown) {
+            panelState = PanelState.CLOSING
+            panelToken++
+        }
+
         selectTab(tab)
-        tab.session.loadUri(UrlUtils.HOME_URL)
-        hideTabPanel()
+        if (panelShown) {
+            animateNewTabReveal(snapshot)
+        }
         schedulePersist()
     }
 
@@ -291,10 +375,23 @@ class MainActivity : ComponentActivity() {
         if (previous != null && previous !== tab) {
             // Capture while this tab is still the one attached to the view.
             captureThumbnail(previous)
+            if (findBar.visibility == View.VISIBLE) {
+                hideFindBar()
+            }
         }
         currentTab = tab
-        geckoView.setSession(tab.session)
+        if (tab.isHome) {
+            if (geckoView.session != null) {
+                geckoView.releaseSession()
+            }
+        } else if (geckoView.session !== tab.session) {
+            // Cover GeckoView's surface until the new session paints so its
+            // white default background never flashes through a transition.
+            geckoView.coverUntilFirstPaint(ContextCompat.getColor(this, R.color.chrome_bg))
+            geckoView.setSession(tab.session)
+        }
         addressBar.clearFocus()
+        homeSearch.clearFocus()
         hideKeyboard()
         progressBar.visibility = View.INVISIBLE
         refreshChrome()
@@ -343,8 +440,16 @@ class MainActivity : ComponentActivity() {
         val session = tab.session
 
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) {
+                tab.loading = true
+                if (tab === currentTab) {
+                    progressBar.visibility = View.VISIBLE
+                    refreshBrowserMenuState()
+                }
+            }
+
             override fun onProgressChange(session: GeckoSession, progress: Int) {
-                if (tab !== currentTab) {
+                if (tab !== currentTab || tab.isHome) {
                     return
                 }
                 if (progress in 1..99) {
@@ -356,12 +461,20 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                tab.loading = false
                 if (tab === currentTab) {
                     progressBar.visibility = View.INVISIBLE
+                    refreshBrowserMenuState()
+                    if (findBar.visibility == View.VISIBLE && findInput.text.isNotEmpty() && !tab.isHome) {
+                        performFind(findInput.text.toString(), backward = false)
+                    }
                 }
             }
 
             override fun onSessionStateChange(session: GeckoSession, state: GeckoSession.SessionState) {
+                if (tab.isHome) {
+                    return
+                }
                 tab.sessionState = state.toString()
                 if (!tab.isPrivate) {
                     schedulePersist()
@@ -376,12 +489,19 @@ class MainActivity : ComponentActivity() {
                 perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
                 hasUserGesture: Boolean,
             ) {
+                if (tab.isHome) {
+                    return
+                }
                 tab.url = url.orEmpty()
                 if (tab === currentTab && !addressBar.hasFocus()) {
                     addressBar.setText(tab.url)
                 }
                 if (!tab.isPrivate) {
                     schedulePersist()
+                }
+                if (tab === currentTab) {
+                    findCount.text = ""
+                    refreshBrowserMenuState()
                 }
                 if (tabPanel.visibility == View.VISIBLE) {
                     tabAdapter.notifyDataSetChanged()
@@ -390,12 +510,15 @@ class MainActivity : ComponentActivity() {
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
                 tab.canGoBack = canGoBack
+                if (tab === currentTab) {
+                    refreshBrowserMenuState()
+                }
             }
 
             override fun onCanGoForward(session: GeckoSession, canGoForward: Boolean) {
                 tab.canGoForward = canGoForward
                 if (tab === currentTab) {
-                    forwardButton.isEnabled = canGoForward
+                    refreshBrowserMenuState()
                 }
             }
 
@@ -407,8 +530,13 @@ class MainActivity : ComponentActivity() {
         // Workaround for Bug 1758212, as recommended by the GeckoView docs.
         session.setContentDelegate(object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
+                if (tab.isHome) {
+                    return
+                }
                 tab.title = title.orEmpty()
                 if (!tab.isPrivate) {
+                    history.updateTitle(tab.url, tab.title)
+                    bookmarks.updateTitle(tab.url, tab.title)
                     schedulePersist()
                 }
                 if (tabPanel.visibility == View.VISIBLE) {
@@ -418,6 +546,51 @@ class MainActivity : ComponentActivity() {
 
             override fun onCloseRequest(session: GeckoSession) {
                 closeTab(tab)
+            }
+
+            // GeckoView 162 reports both a composited frame and a contentful
+            // paint. Either one means the new session has something on screen;
+            // onFirstComposite is the one that fires again after a tab is
+            // reattached to the view.
+            override fun onFirstComposite(session: GeckoSession) {
+                onSessionPainted(tab)
+            }
+
+            override fun onFirstContentfulPaint(session: GeckoSession) {
+                onSessionPainted(tab)
+            }
+        })
+
+        session.setHistoryDelegate(object : GeckoSession.HistoryDelegate {
+            override fun onVisited(
+                session: GeckoSession,
+                url: String,
+                lastVisitedURL: String?,
+                flags: Int,
+            ): GeckoResult<Boolean> {
+                if (tab.isPrivate) {
+                    return GeckoResult.fromValue(false)
+                }
+                val redirectSource = flags and (
+                    GeckoSession.HistoryDelegate.VISIT_REDIRECT_SOURCE or
+                        GeckoSession.HistoryDelegate.VISIT_REDIRECT_SOURCE_PERMANENT
+                    ) != 0
+                val failed = flags and GeckoSession.HistoryDelegate.VISIT_UNRECOVERABLE_ERROR != 0
+                if (!redirectSource && !failed && isWebUrl(url)) {
+                    val title = if (tab.url == url) tab.title else ""
+                    history.record(url, title)
+                }
+                return GeckoResult.fromValue(true)
+            }
+
+            override fun getVisited(
+                session: GeckoSession,
+                urls: Array<String>,
+            ): GeckoResult<BooleanArray> {
+                if (tab.isPrivate) {
+                    return GeckoResult.fromValue(BooleanArray(urls.size))
+                }
+                return GeckoResult.fromValue(history.visited(urls))
             }
         })
     }
@@ -434,6 +607,7 @@ class MainActivity : ComponentActivity() {
             openedFromLink = true,
             openerId = parent?.id,
         )
+        tab.isHome = false
         tab.url = uri
         tabs.add(tab)
         selectTab(tab)
@@ -445,36 +619,578 @@ class MainActivity : ComponentActivity() {
     // --- Tab panel --------------------------------------------------------
 
     private fun toggleTabPanel() {
-        if (tabPanel.visibility == View.VISIBLE) {
-            hideTabPanel()
-        } else {
-            showTabPanel()
+        when (panelState) {
+            PanelState.HIDDEN -> showTabPanel()
+            PanelState.SHOWN -> hideTabPanel()
+            PanelState.OPENING -> cancelPanelOpen()
+            PanelState.CLOSING -> Unit
         }
     }
 
     private fun showTabPanel() {
+        if (panelState != PanelState.HIDDEN) {
+            return
+        }
         addressBar.clearFocus()
+        homeSearch.clearFocus()
         hideKeyboard()
+        panelState = PanelState.OPENING
+        val token = ++panelToken
         val tab = currentTab
         if (tab == null) {
-            displayTabPanel()
+            displayTabPanel(null, token)
             return
         }
         // Grab the page thumbnail while this tab is still attached to GeckoView.
-        captureThumbnail(tab) { displayTabPanel() }
+        captureThumbnail(tab) { preview ->
+            if (isFinishing || isDestroyed || token != panelToken || panelState != PanelState.OPENING) {
+                preview?.recycle()
+                return@captureThumbnail
+            }
+            displayTabPanel(preview, token)
+        }
     }
 
-    private fun displayTabPanel() {
-        if (isFinishing || isDestroyed) {
+    /**
+     * Shows the tray from [preview], the current page as it looks right now.
+     * The capture is owned by this method and is recycled when the shrink
+     * animation ends or is cancelled.
+     */
+    private fun displayTabPanel(preview: Bitmap?, token: Int) {
+        if (isFinishing || isDestroyed || token != panelToken || panelState != PanelState.OPENING) {
+            preview?.recycle()
             return
         }
         showingPrivate = currentTab?.isPrivate == true
         refreshTabsUi()
+        tabPanel.alpha = 1f
         tabPanel.visibility = View.VISIBLE
+
+        // Open the tray with the active card at the top, so the shrink
+        // animation always lands on a card that is fully on screen.
+        val activeIndex = currentTab?.let { tabAdapter.indexOf(it) } ?: -1
+        if (activeIndex >= 0) {
+            (tabGrid.layoutManager as? GridLayoutManager)
+                ?.scrollToPositionWithOffset(activeIndex, 0)
+        }
+
+        if (!animationsEnabled()) {
+            preview?.recycle()
+            panelState = PanelState.SHOWN
+            return
+        }
+        if (preview == null) {
+            fadePanelIn(token)
+            return
+        }
+        // Make sure the grid really goes through a layout pass before reading
+        // the card's bounds.
+        tabGrid.requestLayout()
+        tabGrid.doOnLayout {
+            if (isFinishing || isDestroyed || token != panelToken || panelState != PanelState.OPENING) {
+                preview.recycle()
+                return@doOnLayout
+            }
+            val cardBounds = currentTab?.let { tabCardThumbnailBounds(it) }
+            val pageBounds = boundsInTransition(geckoView)
+            if (cardBounds == null || pageBounds == null) {
+                preview.recycle()
+                fadePanelIn(token)
+                return@doOnLayout
+            }
+            transitionPreview = preview
+            showTransitionImage(preview, RectF(pageBounds))
+            startTransitionAnimation(
+                TAB_TRANSITION_MS,
+                onUpdate = { fraction ->
+                    setTransitionImageRect(lerpRect(pageBounds, cardBounds, fraction))
+                    // Hand the last quarter over to the card thumbnail that is
+                    // already sitting at the destination.
+                    transitionImage.alpha =
+                        if (fraction <= 0.75f) 1f else 1f - (fraction - 0.75f) / 0.25f
+                },
+                onEnd = {
+                    if (token != panelToken || panelState != PanelState.OPENING) {
+                        return@startTransitionAnimation
+                    }
+                    finishPanelOpen()
+                },
+            )
+        }
+    }
+
+    private fun fadePanelIn(token: Int) {
+        if (token != panelToken || panelState != PanelState.OPENING) {
+            return
+        }
+        tabPanel.alpha = 0f
+        startTransitionAnimation(
+            TAB_TRANSITION_MS,
+            onUpdate = { fraction -> tabPanel.alpha = fraction },
+            onEnd = {
+                if (token != panelToken || panelState != PanelState.OPENING) {
+                    return@startTransitionAnimation
+                }
+                tabPanel.alpha = 1f
+                panelState = PanelState.SHOWN
+            },
+        )
+    }
+
+    private fun finishPanelOpen() {
+        panelState = PanelState.SHOWN
+        tabPanel.alpha = 1f
+        hideTransitionOverlay()
+        transitionPreview?.let { if (it !== currentTab?.thumbnail) it.recycle() }
+        transitionPreview = null
     }
 
     private fun hideTabPanel() {
+        when (panelState) {
+            PanelState.HIDDEN, PanelState.CLOSING -> Unit
+            PanelState.OPENING -> cancelPanelOpen()
+            PanelState.SHOWN -> closePanel()
+        }
+    }
+
+    private fun cancelPanelOpen() {
+        panelToken++
+        cancelTransitionAnimation()
+        hideTransitionOverlay()
+        transitionPreview?.let { if (it !== currentTab?.thumbnail) it.recycle() }
+        transitionPreview = null
+        tabPanel.alpha = 1f
         tabPanel.visibility = View.GONE
+        panelState = PanelState.HIDDEN
+    }
+
+    private fun closePanel() {
+        if (!animationsEnabled()) {
+            closePanelImmediately()
+            return
+        }
+        panelState = PanelState.CLOSING
+        panelToken++
+        showTransitionBlocker()
+        startTransitionAnimation(
+            TAB_TRANSITION_MS,
+            onUpdate = { fraction -> tabPanel.alpha = 1f - fraction },
+            onEnd = {
+                if (panelState == PanelState.CLOSING) {
+                    finishPanelClose()
+                }
+            },
+        )
+    }
+
+    private fun finishPanelClose() {
+        tabPanel.alpha = 1f
+        tabPanel.visibility = View.GONE
+        hideTransitionOverlay()
+        panelState = PanelState.HIDDEN
+    }
+
+    private fun closePanelImmediately() {
+        panelToken++
+        cancelTransitionAnimation()
+        hideTransitionOverlay()
+        transitionPreview?.let { if (it !== currentTab?.thumbnail) it.recycle() }
+        transitionPreview = null
+        tabPanel.alpha = 1f
+        tabPanel.visibility = View.GONE
+        panelState = PanelState.HIDDEN
+    }
+
+    // --- Tab transitions --------------------------------------------------
+
+    private fun selectTabFromTray(tab: BrowserTab) {
+        if (panelState != PanelState.SHOWN || pageReveal != null) {
+            return
+        }
+        if (tab === currentTab) {
+            hideTabPanel()
+            return
+        }
+        if (!animationsEnabled()) {
+            selectTab(tab)
+            closePanelImmediately()
+            return
+        }
+
+        val thumbnail = tab.thumbnail
+        val cardBounds = if (thumbnail != null) tabCardThumbnailBounds(tab) else null
+        val pageBounds = if (thumbnail != null) boundsInTransition(geckoView) else null
+        if (thumbnail == null || cardBounds == null || pageBounds == null) {
+            // No thumbnail (or its card is not on screen): a plain fade.
+            fadePanelOutForTab(tab)
+            return
+        }
+
+        panelState = PanelState.CLOSING
+        panelToken++
+        val reveal = PageReveal(tab)
+        pageReveal = reveal
+        showTransitionImage(thumbnail, RectF(cardBounds))
+        selectTab(tab)
+        startRevealTimeout(reveal)
+        startTransitionAnimation(
+            TAB_TRANSITION_MS,
+            onUpdate = { fraction ->
+                setTransitionImageRect(lerpRect(cardBounds, pageBounds, fraction))
+                tabPanel.alpha = 1f - fraction
+            },
+            onEnd = {
+                if (pageReveal !== reveal) {
+                    return@startTransitionAnimation
+                }
+                tabPanel.alpha = 1f
+                tabPanel.visibility = View.GONE
+                panelState = PanelState.HIDDEN
+                reveal.growDone = true
+                maybeRevealPage(reveal)
+            },
+        )
+    }
+
+    private fun fadePanelOutForTab(tab: BrowserTab) {
+        panelState = PanelState.CLOSING
+        panelToken++
+        showTransitionBlocker()
+        selectTab(tab)
+        startTransitionAnimation(
+            TAB_TRANSITION_MS,
+            onUpdate = { fraction -> tabPanel.alpha = 1f - fraction },
+            onEnd = {
+                if (panelState != PanelState.CLOSING) {
+                    return@startTransitionAnimation
+                }
+                tabPanel.alpha = 1f
+                tabPanel.visibility = View.GONE
+                hideTransitionOverlay()
+                panelState = PanelState.HIDDEN
+            },
+        )
+    }
+
+    private fun startRevealTimeout(reveal: PageReveal) {
+        val timeout = Runnable {
+            if (pageReveal !== reveal || reveal.revealing) {
+                return@Runnable
+            }
+            // Do not hold the thumbnail over the page forever if a paint
+            // callback never arrives. GeckoView's own cover stays dark until
+            // the page paints, so this cannot flash white.
+            reveal.painted = true
+            maybeRevealPage(reveal)
+        }
+        reveal.timeout = timeout
+        uiHandler.postDelayed(timeout, REVEAL_TIMEOUT_MS)
+    }
+
+    private fun onSessionPainted(tab: BrowserTab) {
+        val reveal = pageReveal ?: return
+        if (reveal.tab !== tab) {
+            return
+        }
+        reveal.painted = true
+        maybeRevealPage(reveal)
+    }
+
+    private fun maybeRevealPage(reveal: PageReveal) {
+        if (pageReveal !== reveal || !reveal.growDone || !reveal.painted || reveal.revealing) {
+            return
+        }
+        reveal.revealing = true
+        reveal.timeout?.let(uiHandler::removeCallbacks)
+        reveal.timeout = null
+        if (!animationsEnabled()) {
+            finishPageReveal(reveal)
+            return
+        }
+        startTransitionAnimation(
+            REVEAL_FADE_MS,
+            onUpdate = { fraction -> transitionImage.alpha = 1f - fraction },
+            onEnd = {
+                if (pageReveal === reveal) {
+                    finishPageReveal(reveal)
+                }
+            },
+        )
+    }
+
+    private fun finishPageReveal(reveal: PageReveal) {
+        if (pageReveal !== reveal) {
+            return
+        }
+        pageReveal = null
+        reveal.timeout?.let(uiHandler::removeCallbacks)
+        reveal.timeout = null
+        hideTransitionOverlay()
+    }
+
+    /** New tab from the tray: the tray snapshot fades and scales away. */
+    private fun animateNewTabReveal(snapshot: Bitmap?) {
+        if (!animationsEnabled()) {
+            snapshot?.recycle()
+            tabPanel.alpha = 1f
+            tabPanel.visibility = View.GONE
+            hideTransitionOverlay()
+            panelState = PanelState.HIDDEN
+            return
+        }
+        if (snapshot == null) {
+            animateNewTabRevealWithoutSnapshot()
+            return
+        }
+        val panelBounds = boundsInTransition(tabPanel)
+        if (panelBounds == null) {
+            snapshot.recycle()
+            animateNewTabRevealWithoutSnapshot()
+            return
+        }
+
+        newTabSnapshot = snapshot
+        val startRect = RectF(panelBounds)
+        val centerX = startRect.centerX()
+        val centerY = startRect.centerY()
+        val endRect = RectF(
+            centerX - startRect.width() * 0.53f,
+            centerY - startRect.height() * 0.53f,
+            centerX + startRect.width() * 0.53f,
+            centerY + startRect.height() * 0.53f,
+        )
+
+        // Put the snapshot above the tray before hiding the real one so the
+        // switch is atomic within the frame.
+        transitionImage.setImageBitmap(snapshot)
+        transitionImage.alpha = 1f
+        transitionImage.visibility = View.VISIBLE
+        setTransitionImageRect(startRect)
+        transitionLayer.visibility = View.VISIBLE
+        tabPanel.alpha = 1f
+        tabPanel.visibility = View.GONE
+
+        startTransitionAnimation(
+            TAB_TRANSITION_MS,
+            onUpdate = { fraction ->
+                setTransitionImageRect(lerpRectF(startRect, endRect, fraction))
+                transitionImage.alpha = 1f - fraction
+            },
+            onEnd = {
+                hideTransitionOverlay()
+                newTabSnapshot?.recycle()
+                newTabSnapshot = null
+                panelState = PanelState.HIDDEN
+            },
+        )
+    }
+
+    private fun animateNewTabRevealWithoutSnapshot() {
+        if (tabPanel.visibility != View.VISIBLE) {
+            hideTransitionOverlay()
+            panelState = PanelState.HIDDEN
+            return
+        }
+        showTransitionBlocker()
+        tabPanel.pivotX = tabPanel.width / 2f
+        tabPanel.pivotY = tabPanel.height / 2f
+        startTransitionAnimation(
+            TAB_TRANSITION_MS,
+            onUpdate = { fraction ->
+                tabPanel.alpha = 1f - fraction
+                val scale = 1f + 0.05f * fraction
+                tabPanel.scaleX = scale
+                tabPanel.scaleY = scale
+            },
+            onEnd = {
+                tabPanel.alpha = 1f
+                tabPanel.scaleX = 1f
+                tabPanel.scaleY = 1f
+                tabPanel.visibility = View.GONE
+                hideTransitionOverlay()
+                panelState = PanelState.HIDDEN
+            },
+        )
+    }
+
+    private fun snapshotPanel(): Bitmap? {
+        val width = tabPanel.width
+        val height = tabPanel.height
+        if (width <= 0 || height <= 0) {
+            return null
+        }
+        val scaledWidth = max(1, width / 2)
+        val scaledHeight = max(1, height / 2)
+        return try {
+            val bitmap = Bitmap.createBitmap(scaledWidth, scaledHeight, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            canvas.scale(scaledWidth.toFloat() / width, scaledHeight.toFloat() / height)
+            tabPanel.draw(canvas)
+            bitmap
+        } catch (_: Exception) {
+            null
+        } catch (_: OutOfMemoryError) {
+            null
+        }
+    }
+
+    private fun tabCardThumbnailBounds(tab: BrowserTab): Rect? {
+        val index = tabAdapter.indexOf(tab)
+        if (index < 0) {
+            return null
+        }
+        val itemView = tabGrid.layoutManager?.findViewByPosition(index)
+            ?: tabGrid.findViewHolderForAdapterPosition(index)?.itemView
+            ?: return null
+        val thumbnail = itemView.findViewById<View>(R.id.tab_thumbnail) ?: return null
+        return boundsInTransition(thumbnail)
+    }
+
+    private fun boundsInTransition(view: View): Rect? {
+        if (view.width <= 0 || view.height <= 0) {
+            return null
+        }
+        val viewLocation = IntArray(2)
+        view.getLocationInWindow(viewLocation)
+        val baseLocation = IntArray(2)
+        transitionLayer.getLocationInWindow(baseLocation)
+        val left = viewLocation[0] - baseLocation[0]
+        val top = viewLocation[1] - baseLocation[1]
+        return Rect(left, top, left + view.width, top + view.height)
+    }
+
+    private fun showTransitionImage(bitmap: Bitmap, rect: RectF) {
+        transitionImage.setImageBitmap(bitmap)
+        transitionImage.alpha = 1f
+        transitionImage.visibility = View.VISIBLE
+        setTransitionImageRect(rect)
+        transitionLayer.visibility = View.VISIBLE
+    }
+
+    private fun showTransitionBlocker() {
+        transitionImage.setImageDrawable(null)
+        transitionImage.visibility = View.INVISIBLE
+        transitionLayer.visibility = View.VISIBLE
+    }
+
+    private fun setTransitionImageRect(rect: RectF) {
+        val drawable = transitionImage.drawable ?: return
+        val bitmapWidth = drawable.intrinsicWidth.toFloat()
+        val bitmapHeight = drawable.intrinsicHeight.toFloat()
+        if (bitmapWidth <= 0f || bitmapHeight <= 0f || rect.width() <= 0f || rect.height() <= 0f) {
+            return
+        }
+        // Uniform "cover" scaling, anchored at the top: the page capture keeps
+        // its proportions, and when it reaches a 4:3 card it matches the crop
+        // ThumbnailStore prepared.
+        val scale = max(rect.width() / bitmapWidth, rect.height() / bitmapHeight)
+        transitionMatrix.reset()
+        transitionMatrix.setScale(scale, scale)
+        transitionMatrix.postTranslate(
+            rect.left + (rect.width() - bitmapWidth * scale) / 2f,
+            rect.top,
+        )
+        transitionImage.imageMatrix = transitionMatrix
+    }
+
+    private fun hideTransitionOverlay() {
+        transitionImage.setImageDrawable(null)
+        transitionMatrix.reset()
+        transitionImage.imageMatrix = transitionMatrix
+        transitionImage.alpha = 1f
+        transitionImage.visibility = View.INVISIBLE
+        transitionLayer.visibility = View.INVISIBLE
+    }
+
+    private fun lerpRect(from: Rect, to: Rect, fraction: Float): RectF =
+        RectF(
+            from.left + (to.left - from.left) * fraction,
+            from.top + (to.top - from.top) * fraction,
+            from.right + (to.right - from.right) * fraction,
+            from.bottom + (to.bottom - from.bottom) * fraction,
+        )
+
+    private fun lerpRectF(from: RectF, to: RectF, fraction: Float): RectF =
+        RectF(
+            from.left + (to.left - from.left) * fraction,
+            from.top + (to.top - from.top) * fraction,
+            from.right + (to.right - from.right) * fraction,
+            from.bottom + (to.bottom - from.bottom) * fraction,
+        )
+
+    private fun startTransitionAnimation(
+        durationMs: Long,
+        onUpdate: (Float) -> Unit,
+        onEnd: () -> Unit,
+    ) {
+        transitionAnimator?.cancel()
+        val animator = ValueAnimator.ofFloat(0f, 1f)
+        animator.duration = durationMs
+        animator.interpolator = fastOutSlowIn
+        animator.addUpdateListener { onUpdate(it.animatedFraction) }
+        animator.addListener(object : AnimatorListenerAdapter() {
+            private var cancelled = false
+
+            override fun onAnimationCancel(animation: Animator) {
+                cancelled = true
+            }
+
+            override fun onAnimationEnd(animation: Animator) {
+                if (transitionAnimator === animation) {
+                    transitionAnimator = null
+                }
+                if (!cancelled) {
+                    onEnd()
+                }
+            }
+        })
+        transitionAnimator = animator
+        animator.start()
+    }
+
+    private fun cancelTransitionAnimation() {
+        transitionAnimator?.cancel()
+        transitionAnimator = null
+    }
+
+    private fun animationsEnabled(): Boolean {
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            return false
+        }
+        return try {
+            Settings.Global.getFloat(
+                contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) > 0f &&
+                Settings.Global.getFloat(
+                    contentResolver,
+                    Settings.Global.TRANSITION_ANIMATION_SCALE,
+                    1f,
+                ) > 0f &&
+                Settings.Global.getFloat(
+                    contentResolver,
+                    Settings.Global.WINDOW_ANIMATION_SCALE,
+                    1f,
+                ) > 0f
+        } catch (_: SecurityException) {
+            true
+        }
+    }
+
+    private fun shutdownTransitions() {
+        panelToken++
+        cancelTransitionAnimation()
+        pageReveal?.timeout?.let(uiHandler::removeCallbacks)
+        pageReveal = null
+        if (this::transitionLayer.isInitialized) {
+            hideTransitionOverlay()
+        }
+        transitionPreview?.let { if (it !== currentTab?.thumbnail) it.recycle() }
+        transitionPreview = null
+        newTabSnapshot?.recycle()
+        newTabSnapshot = null
+        panelState = PanelState.HIDDEN
     }
 
     private fun setSegment(privateSegment: Boolean) {
@@ -530,47 +1246,68 @@ class MainActivity : ComponentActivity() {
 
     // --- Thumbnails -------------------------------------------------------
 
-    private fun captureThumbnail(tab: BrowserTab, onComplete: (() -> Unit)? = null) {
+    /**
+     * Captures the page into the tab's thumbnail. When [onCaptured] is given,
+     * the full-size capture is handed to it on the UI thread after the small
+     * thumbnail has been stored; the callback owns that bitmap and must
+     * recycle it. A null capture means there is nothing to animate.
+     */
+    private fun captureThumbnail(tab: BrowserTab, onCaptured: ((Bitmap?) -> Unit)? = null) {
         if (tab.closed || geckoView.session !== tab.session) {
-            onComplete?.invoke()
+            onCaptured?.invoke(null)
             return
         }
         try {
             geckoView.capturePixels().accept({ bitmap ->
                 if (bitmap != null) {
-                    storeThumbnail(tab, bitmap, onComplete)
+                    storeThumbnail(tab, bitmap, onCaptured)
                 } else {
-                    onComplete?.invoke()
+                    onCaptured?.invoke(null)
                 }
             }, {
-                onComplete?.invoke()
+                onCaptured?.invoke(null)
             })
         } catch (_: Exception) {
-            onComplete?.invoke()
+            onCaptured?.invoke(null)
         }
     }
 
-    private fun storeThumbnail(tab: BrowserTab, bitmap: Bitmap, onComplete: (() -> Unit)?) {
-        thumbnailExecutor.execute {
-            val scaled = try {
-                ThumbnailStore.prepare(bitmap)
-            } catch (_: Exception) {
-                null
-            } catch (_: OutOfMemoryError) {
-                null
-            }
-            if (scaled == null) {
-                uiHandler.post { onComplete?.invoke() }
-                return@execute
-            }
-            if (scaled !== bitmap) {
-                bitmap.recycle()
-            }
-            uiHandler.post {
-                val stillOpen = !tab.closed && tabs.any { it === tab }
-                if (!stillOpen) {
-                    scaled.recycle()
-                } else {
+    private fun storeThumbnail(tab: BrowserTab, bitmap: Bitmap, onCaptured: ((Bitmap?) -> Unit)?) {
+        try {
+            thumbnailExecutor.execute {
+                val scaled = try {
+                    ThumbnailStore.prepare(bitmap)
+                } catch (_: Exception) {
+                    null
+                } catch (_: OutOfMemoryError) {
+                    null
+                }
+                if (scaled == null) {
+                    uiHandler.post {
+                        if (onCaptured != null) {
+                            onCaptured(bitmap)
+                        } else {
+                            bitmap.recycle()
+                        }
+                    }
+                    return@execute
+                }
+                // The raw capture only stays alive when the UI needs it for a
+                // transition; otherwise it is recycled on this worker thread.
+                val rawHandedOff = onCaptured != null && scaled !== bitmap
+                if (scaled !== bitmap && !rawHandedOff) {
+                    bitmap.recycle()
+                }
+                uiHandler.post {
+                    val stillOpen = !tab.closed && tabs.any { it === tab }
+                    if (!stillOpen || isFinishing || isDestroyed) {
+                        scaled.recycle()
+                        if (rawHandedOff) {
+                            bitmap.recycle()
+                        }
+                        onCaptured?.invoke(null)
+                        return@post
+                    }
                     tab.thumbnail = scaled
                     if (!tab.isPrivate) {
                         ThumbnailStore.save(ThumbnailStore.fileFor(cacheDir, tab.id), scaled)
@@ -578,26 +1315,44 @@ class MainActivity : ComponentActivity() {
                     if (tabPanel.visibility == View.VISIBLE) {
                         tabAdapter.notifyDataSetChanged()
                     }
+                    when {
+                        onCaptured == null -> Unit
+                        scaled === bitmap -> onCaptured(null)
+                        else -> onCaptured(bitmap)
+                    }
                 }
-                onComplete?.invoke()
             }
+        } catch (_: Exception) {
+            // The executor is already shut down, so the activity is going away.
+            bitmap.recycle()
+            onCaptured?.invoke(null)
         }
     }
 
     private fun refreshChrome() {
         val tab = currentTab
-        backButton.isEnabled = tab != null
-        forwardButton.isEnabled = tab?.canGoForward == true
-        reloadButton.isEnabled = tab != null
+        val home = tab == null || tab.isHome
+        homePage.visibility = if (home) View.VISIBLE else View.GONE
+        addressBar.visibility = if (home) View.GONE else View.VISIBLE
+        toolbarSpacer.visibility = if (home) View.VISIBLE else View.GONE
 
         val private = tab?.isPrivate == true
         privateBanner.visibility = if (private) View.VISIBLE else View.GONE
-        addressBar.backgroundTintList = ColorStateList.valueOf(
+        val fieldColor = ColorStateList.valueOf(
             ContextCompat.getColor(this, if (private) R.color.private_address_bar else R.color.address_bar_bg),
         )
+        addressBar.backgroundTintList = fieldColor
+        homeSearch.backgroundTintList = fieldColor
         if (!addressBar.hasFocus()) {
-            addressBar.setText(tab?.url.orEmpty())
+            addressBar.setText(if (tab == null || tab.isHome) "" else tab.url)
         }
+        if (!homeSearch.hasFocus()) {
+            homeSearch.setText("")
+        }
+        if (home && findBar.visibility == View.VISIBLE) {
+            hideFindBar()
+        }
+        refreshBrowserMenuState()
     }
 
     private inner class TabAdapter : RecyclerView.Adapter<TabViewHolder>() {
@@ -608,6 +1363,8 @@ class MainActivity : ComponentActivity() {
             items.addAll(tabs.filter { it.isPrivate == showingPrivate })
             notifyDataSetChanged()
         }
+
+        fun indexOf(tab: BrowserTab): Int = items.indexOf(tab)
 
         override fun getItemCount(): Int = items.size
 
@@ -628,8 +1385,12 @@ class MainActivity : ComponentActivity() {
         private val close: ImageButton = itemView.findViewById(R.id.tab_close)
 
         fun bind(tab: BrowserTab) {
-            val displayTitle = tab.title.ifBlank { tab.url }.ifBlank {
-                getString(R.string.untitled_page)
+            val displayTitle = if (tab.isHome) {
+                getString(R.string.home_tab_title)
+            } else {
+                tab.title.ifBlank { tab.url }.ifBlank {
+                    getString(R.string.untitled_page)
+                }
             }
             title.text = displayTitle
             itemView.setBackgroundResource(
@@ -641,10 +1402,14 @@ class MainActivity : ComponentActivity() {
             } else {
                 thumbnail.setImageDrawable(null)
             }
-            FaviconLoader.load(favicon, tab.url, tab.isPrivate, R.drawable.ic_globe)
+            if (tab.isHome) {
+                favicon.tag = ""
+                favicon.setImageResource(R.drawable.ic_home)
+            } else {
+                FaviconLoader.load(favicon, tab.url, tab.isPrivate, R.drawable.ic_globe)
+            }
             itemView.setOnClickListener {
-                selectTab(tab)
-                hideTabPanel()
+                selectTabFromTray(tab)
             }
             close.setOnClickListener { closeTab(tab) }
         }
@@ -671,9 +1436,9 @@ class MainActivity : ComponentActivity() {
         val saved = normalTabs.map { tab ->
             SavedTab(
                 id = tab.id,
-                url = tab.url,
-                title = tab.title,
-                state = tab.sessionState,
+                url = if (tab.isHome) "" else tab.url,
+                title = if (tab.isHome) "" else tab.title,
+                state = if (tab.isHome) null else tab.sessionState,
                 openerId = tab.openerId?.takeIf { it in normalIds },
                 openedFromLink = tab.openedFromLink,
             )
@@ -688,13 +1453,16 @@ class MainActivity : ComponentActivity() {
     // --- Navigation -------------------------------------------------------
 
     /**
-     * Back goes back in the page first. Once the history is exhausted it
-     * closes the tab when another one is left to go back to, and leaves the
-     * app when this was the last tab.
+     * Back goes back in the page first. Once the page history is exhausted it
+     * returns to the native home page. On the home page it closes the tab when
+     * another one is left, and leaves the app when this was the last tab.
      */
     private fun handleBack() {
-        if (tabPanel.visibility == View.VISIBLE) {
+        if (panelState != PanelState.HIDDEN) {
             hideTabPanel()
+            return
+        }
+        if (pageReveal != null) {
             return
         }
         val tab = currentTab
@@ -702,30 +1470,454 @@ class MainActivity : ComponentActivity() {
             exitApp()
             return
         }
+        if (tab.isHome) {
+            if (tabs.size > 1) {
+                closeTab(tab)
+            } else {
+                exitApp()
+            }
+            return
+        }
+        if (findBar.visibility == View.VISIBLE) {
+            hideFindBar()
+            return
+        }
         tab.session.processBackPressed().accept { handled ->
             if (handled == true) {
+                return@accept
+            }
+            if (tab.closed || tab !== currentTab || tabs.none { it === tab }) {
                 return@accept
             }
             if (tab.canGoBack) {
                 tab.session.goBack()
                 return@accept
             }
-            if (tabs.size > 1) {
-                closeTab(tab)
+            // The page history is exhausted: go back to the native home page.
+            goHome(tab)
+        }
+    }
+
+    private fun setupAddressInput(input: EditText) {
+        input.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                input.selectAll()
+            }
+        }
+        input.setOnEditorActionListener { _, actionId, event ->
+            val enterPressed = event != null &&
+                event.keyCode == KeyEvent.KEYCODE_ENTER &&
+                event.action == KeyEvent.ACTION_DOWN
+            if (actionId == EditorInfo.IME_ACTION_GO || enterPressed) {
+                navigate(input.text.toString())
+                true
             } else {
-                exitApp()
+                false
             }
         }
     }
 
     private fun navigate(rawInput: String) {
         val tab = currentTab ?: return
-        val uri = UrlUtils.toUri(rawInput)
-        if (uri.isNotEmpty()) {
-            tab.session.loadUri(uri)
-        }
+        val uri = UrlUtils.toUri(rawInput, currentSearchEngine())
         addressBar.clearFocus()
+        homeSearch.clearFocus()
         hideKeyboard()
+        if (uri.isNotEmpty()) {
+            loadUri(tab, uri)
+        }
+    }
+
+    private fun ensureSessionOpen(tab: BrowserTab) {
+        if (!tab.session.isOpen) {
+            tab.session.open(runtime)
+        }
+    }
+
+    private fun loadUri(tab: BrowserTab, uri: String) {
+        val wasHome = tab.isHome
+        if (wasHome) {
+            tab.isHome = false
+            tab.title = ""
+            tab.sessionState = null
+            tab.canGoBack = false
+            tab.canGoForward = false
+            tab.thumbnail = null
+            if (!tab.isPrivate) {
+                ThumbnailStore.delete(ThumbnailStore.fileFor(cacheDir, tab.id))
+            }
+        }
+        tab.url = uri
+        ensureSessionOpen(tab)
+        if (geckoView.session !== tab.session) {
+            geckoView.coverUntilFirstPaint(ContextCompat.getColor(this, R.color.chrome_bg))
+            geckoView.setSession(tab.session)
+        }
+        tab.session.loadUri(uri)
+        if (tab === currentTab) {
+            refreshChrome()
+            refreshTabsUi()
+        }
+        schedulePersist()
+    }
+
+    private fun goHome() {
+        val tab = currentTab ?: return
+        if (tab.isHome || pageReveal != null) {
+            return
+        }
+        goHome(tab)
+    }
+
+    /**
+     * Drops the page and its history for [tab] and shows the native home page
+     * again. The old GeckoSession is replaced by an unopened one, so nothing is
+     * loaded and no network request is made while the home page is visible.
+     */
+    private fun goHome(tab: BrowserTab) {
+        if (tab.isHome) {
+            return
+        }
+        if (tab === currentTab && findBar.visibility == View.VISIBLE) {
+            hideFindBar()
+        }
+        if (geckoView.session === tab.session) {
+            geckoView.releaseSession()
+        }
+        val oldSession = tab.session
+        tab.session = createSession(tab.isPrivate)
+        attachDelegates(tab)
+        tab.isHome = true
+        tab.url = ""
+        tab.title = ""
+        tab.sessionState = null
+        tab.canGoBack = false
+        tab.canGoForward = false
+        tab.thumbnail = null
+        if (!tab.isPrivate) {
+            ThumbnailStore.delete(ThumbnailStore.fileFor(cacheDir, tab.id))
+        }
+        oldSession.close()
+        if (tab === currentTab) {
+            addressBar.clearFocus()
+            homeSearch.clearFocus()
+            hideKeyboard()
+            progressBar.visibility = View.INVISIBLE
+            refreshChrome()
+            refreshTabsUi()
+        }
+        schedulePersist()
+    }
+
+    private fun showBrowserMenu(anchor: View) {
+        browserMenu?.dismiss()
+        val menu = BrowserMenu(
+            context = this,
+            callbacks = object : BrowserMenu.Callbacks {
+                override fun onBack() {
+                    currentTab?.takeIf { !it.isHome && it.canGoBack }?.session?.goBack()
+                }
+
+                override fun onForward() {
+                    currentTab?.takeIf { !it.isHome && it.canGoForward }?.session?.goForward()
+                }
+
+                override fun onToggleBookmark() {
+                    toggleCurrentBookmark()
+                }
+
+                override fun onReloadOrStop() {
+                    val tab = currentTab?.takeIf { !it.isHome } ?: return
+                    if (tab.loading) {
+                        tab.session.stop()
+                        tab.loading = false
+                    } else {
+                        tab.session.reload()
+                    }
+                }
+
+                override fun onNewTab() {
+                    openNewTab(isPrivate = false)
+                }
+
+                override fun onNewPrivateTab() {
+                    openNewTab(isPrivate = true)
+                }
+
+                override fun onOpenHistory() {
+                    openLibrary(LibraryActivity.MODE_HISTORY)
+                }
+
+                override fun onOpenBookmarks() {
+                    openLibrary(LibraryActivity.MODE_BOOKMARKS)
+                }
+
+                override fun onFindInPage() {
+                    showFindBar()
+                }
+
+                override fun onToggleDesktopSite() {
+                    toggleDesktopSite()
+                }
+
+                override fun onShare() {
+                    shareCurrentPage()
+                }
+
+                override fun onClearBrowsingData() {
+                    confirmClearBrowsingData()
+                }
+
+                override fun onOpenSettings() {
+                    showSettingsDialog()
+                }
+            },
+            onDismissed = {
+                browserMenu = null
+            },
+        )
+        browserMenu = menu
+        menu.show(anchor, menuState())
+    }
+
+    private fun menuState(): BrowserMenu.State {
+        val page = currentTab?.takeIf { !it.isHome }
+        return BrowserMenu.State(
+            hasPage = page != null,
+            canGoBack = page?.canGoBack == true,
+            canGoForward = page?.canGoForward == true,
+            bookmarked = page != null && bookmarks.contains(page.url),
+            loading = page?.loading == true,
+            desktopSite = page != null &&
+                page.session.settings.viewportMode == GeckoSessionSettings.VIEWPORT_MODE_DESKTOP,
+        )
+    }
+
+    private fun refreshBrowserMenuState() {
+        val menu = browserMenu ?: return
+        menu.updateState(menuState())
+    }
+
+    private fun toggleCurrentBookmark() {
+        val tab = currentTab?.takeIf { !it.isHome } ?: return
+        if (tab.url.isEmpty()) {
+            return
+        }
+        val added = bookmarks.toggle(tab.url, tab.title.ifBlank { tab.url })
+        Toast.makeText(
+            this,
+            if (added) R.string.bookmark_added else R.string.bookmark_removed,
+            Toast.LENGTH_SHORT,
+        ).show()
+        refreshBrowserMenuState()
+    }
+
+    private fun toggleDesktopSite() {
+        val tab = currentTab?.takeIf { !it.isHome } ?: return
+        val settings = tab.session.settings
+        val desktop = settings.viewportMode == GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+        val next = !desktop
+        settings.userAgentMode = if (next) {
+            GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+        } else {
+            GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        }
+        settings.viewportMode = if (next) {
+            GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+        } else {
+            GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+        }
+        tab.session.reload()
+        Toast.makeText(
+            this,
+            if (next) R.string.desktop_site_on else R.string.desktop_site_off,
+            Toast.LENGTH_SHORT,
+        ).show()
+        refreshBrowserMenuState()
+    }
+
+    private fun shareCurrentPage() {
+        val tab = currentTab?.takeIf { !it.isHome && it.url.isNotEmpty() } ?: return
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, tab.title)
+            putExtra(Intent.EXTRA_TEXT, tab.url)
+        }
+        startActivity(Intent.createChooser(send, getString(R.string.share_via)))
+    }
+
+    private fun confirmClearBrowsingData() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.clear_browsing_data)
+            .setMessage(R.string.clear_browsing_data_message)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.clear_data_confirm) { _, _ ->
+                clearBrowsingData()
+            }
+            .show()
+    }
+
+    private fun clearBrowsingData() {
+        val flags = StorageController.ClearFlags.COOKIES or StorageController.ClearFlags.ALL_CACHES
+        try {
+            runtime.storageController.clearData(flags).accept(
+                {
+                    history.clear()
+                    Toast.makeText(this, R.string.clear_data_done, Toast.LENGTH_SHORT).show()
+                    refreshBrowserMenuState()
+                },
+                {
+                    Toast.makeText(this, R.string.clear_data_failed, Toast.LENGTH_SHORT).show()
+                },
+            )
+        } catch (_: Exception) {
+            Toast.makeText(this, R.string.clear_data_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun currentSearchEngine(): SearchEngine =
+        SearchEngine.fromId(prefs.getString(KEY_SEARCH_ENGINE, null))
+
+    private fun showSettingsDialog() {
+        val engines = SearchEngine.entries
+        val labels = engines.map { getString(it.labelRes) }.toTypedArray()
+        val checked = engines.indexOf(currentSearchEngine()).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.settings_search_engine_title)
+            .setSingleChoiceItems(labels, checked) { dialog, which ->
+                val engine = engines[which]
+                prefs.edit().putString(KEY_SEARCH_ENGINE, engine.id).apply()
+                Toast.makeText(
+                    this,
+                    getString(R.string.search_engine_set, getString(engine.labelRes)),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun openLibrary(mode: String) {
+        val intent = Intent(this, LibraryActivity::class.java)
+            .putExtra(LibraryActivity.EXTRA_MODE, mode)
+        libraryLauncher.launch(intent)
+    }
+
+    private fun isWebUrl(url: String): Boolean {
+        val lower = url.lowercase()
+        return lower.startsWith("https://") || lower.startsWith("http://")
+    }
+
+    // --- Find in page -----------------------------------------------------
+
+    private fun setupFindBar() {
+        findViewById<View>(R.id.find_close).setOnClickListener { hideFindBar() }
+        findPrevious.setOnClickListener {
+            performFind(findInput.text.toString(), backward = true)
+        }
+        findNext.setOnClickListener {
+            performFind(findInput.text.toString(), backward = false)
+        }
+        findInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+
+            override fun afterTextChanged(s: Editable?) {
+                if (findBar.visibility != View.VISIBLE) {
+                    return
+                }
+                val query = s?.toString().orEmpty()
+                if (query.isEmpty()) {
+                    findCount.text = ""
+                    currentTab?.takeIf { !it.isHome }?.session?.finder?.clear()
+                } else {
+                    performFind(query, backward = false)
+                }
+            }
+        })
+        findInput.setOnEditorActionListener { _, actionId, event ->
+            val enterPressed = event != null &&
+                event.keyCode == KeyEvent.KEYCODE_ENTER &&
+                event.action == KeyEvent.ACTION_DOWN
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || enterPressed) {
+                performFind(findInput.text.toString(), backward = false)
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun showFindBar() {
+        val tab = currentTab?.takeIf { !it.isHome } ?: return
+        findBar.visibility = View.VISIBLE
+        val query = findInput.text.toString()
+        if (query.isNotEmpty()) {
+            performFind(query, backward = false)
+        }
+        findInput.post {
+            findInput.requestFocus()
+            findInput.selectAll()
+            getSystemService(InputMethodManager::class.java)
+                ?.showSoftInput(findInput, 0)
+        }
+        refreshBrowserMenuState()
+    }
+
+    private fun hideFindBar() {
+        if (findBar.visibility != View.VISIBLE) {
+            return
+        }
+        findBar.visibility = View.GONE
+        findInput.clearFocus()
+        findInput.setText("")
+        findCount.text = ""
+        currentTab?.takeIf { !it.isHome }?.session?.finder?.clear()
+        getSystemService(InputMethodManager::class.java)
+            ?.hideSoftInputFromWindow(findInput.windowToken, 0)
+    }
+
+    private fun performFind(query: String, backward: Boolean) {
+        if (query.isEmpty()) {
+            findCount.text = ""
+            return
+        }
+        val tab = currentTab?.takeIf { !it.isHome } ?: return
+        try {
+            val finder = tab.session.finder
+            finder.displayFlags = GeckoSession.FINDER_DISPLAY_HIGHLIGHT_ALL
+            val flags = if (backward) {
+                GeckoSession.FINDER_FIND_BACKWARDS
+            } else {
+                GeckoSession.FINDER_FIND_FORWARD
+            }
+            finder.find(query, flags).accept(
+                { result ->
+                    if (findBar.visibility != View.VISIBLE ||
+                        findInput.text.toString() != query
+                    ) {
+                        return@accept
+                    }
+                    findCount.text = when {
+                        result == null -> ""
+                        !result.found -> getString(R.string.find_no_results)
+                        else -> {
+                            val total = if (result.total > 0) result.total else result.current
+                            getString(R.string.find_result_count, result.current, total)
+                        }
+                    }
+                },
+                {
+                    if (findInput.text.toString() == query) {
+                        findCount.text = ""
+                    }
+                },
+            )
+        } catch (_: Exception) {
+            findCount.text = ""
+        }
     }
 
     private fun hideKeyboard() {
@@ -772,6 +1964,10 @@ class MainActivity : ComponentActivity() {
         const val PREFS_NAME = "oxide_tabs"
         const val KEY_TABS = "tabs"
         const val KEY_SELECTED_TAB = "selected_tab"
+        const val KEY_SEARCH_ENGINE = "search_engine"
         const val PERSIST_DELAY_MS = 400L
+        const val TAB_TRANSITION_MS = 220L
+        const val REVEAL_FADE_MS = 200L
+        const val REVEAL_TIMEOUT_MS = 1400L
     }
 }

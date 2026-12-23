@@ -15,6 +15,10 @@
         android:usesCleartextTraffic="true">
 
         <activity
+            android:name=".LibraryActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Oxide" />
+        <activity
             android:name=".MainActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize"
             android:exported="true"
