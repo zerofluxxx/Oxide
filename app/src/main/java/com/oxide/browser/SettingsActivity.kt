@@ -1,14 +1,21 @@
 package com.oxide.browser
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.animation.Interpolator
+import android.view.animation.PathInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -34,10 +41,16 @@ class SettingsActivity : OxideActivity() {
     private lateinit var titleView: TextView
     private lateinit var contentView: LinearLayout
     private lateinit var scrollView: ScrollView
+    private lateinit var pageView: FrameLayout
     private lateinit var root: View
 
     private val screens = ArrayDeque<Screen>()
     private val toggleRefreshers = ArrayList<() -> Unit>()
+
+    private val fastOutSlowIn: Interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+    private var pageAnimator: Animator? = null
+    private var pageSnapshot: ImageView? = null
+    private var pageSnapshotBitmap: Bitmap? = null
 
     private val defaultBrowserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -52,6 +65,7 @@ class SettingsActivity : OxideActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_Oxide_Settings)
         super.onCreate(savedInstanceState)
         settings = SettingsStore(this)
         setContentView(R.layout.activity_settings)
@@ -60,12 +74,14 @@ class SettingsActivity : OxideActivity() {
         titleView = findViewById(R.id.settings_title)
         contentView = findViewById(R.id.settings_content)
         scrollView = findViewById(R.id.settings_scroll)
+        pageView = findViewById(R.id.settings_page)
         findViewById<View>(R.id.settings_back).setOnClickListener { navigateBack() }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             applyEdgeToEdgeInsets()
         }
 
+        applyOpenTransition()
         onBackPressedDispatcher.addCallback(this, backCallback)
 
         screens.addLast(buildRootScreen())
@@ -82,18 +98,23 @@ class SettingsActivity : OxideActivity() {
     private fun navigateBack() {
         if (screens.size > 1) {
             screens.removeLast()
-            render()
+            render(forward = false, animate = true)
         } else {
-            finish()
+            finishWithTransition()
         }
     }
 
     private fun push(screen: Screen) {
         screens.addLast(screen)
-        render()
+        render(forward = true, animate = true)
     }
 
-    private fun render() {
+    private fun render(forward: Boolean = true, animate: Boolean = false) {
+        endPageAnimation()
+        val shouldAnimate = animate && animationsEnabled() && pageView.isLaidOut &&
+            pageView.width > 0 && pageView.height > 0
+        val snapshot = if (shouldAnimate) capturePage() else null
+
         val screen = screens.last()
         titleView.setText(screen.titleRes)
         contentView.removeAllViews()
@@ -130,6 +151,155 @@ class SettingsActivity : OxideActivity() {
             target.addView(buildRow(row))
             cardHasRows = true
         }
+
+        if (snapshot != null) {
+            startPageAnimation(snapshot, forward)
+        }
+    }
+
+    private fun capturePage(): Bitmap? {
+        val width = pageView.width
+        val height = pageView.height
+        if (width <= 0 || height <= 0) {
+            return null
+        }
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+            pageView.draw(Canvas(bitmap))
+        }
+    }
+
+    private fun startPageAnimation(bitmap: Bitmap, forward: Boolean) {
+        val width = pageView.width.toFloat()
+        if (width <= 0f) {
+            bitmap.recycle()
+            return
+        }
+        val snapshot = ImageView(this).apply {
+            setImageBitmap(bitmap)
+            scaleType = ImageView.ScaleType.FIT_XY
+            setBackgroundColor(color(R.color.chrome_bg))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+        }
+        pageView.addView(snapshot)
+        pageSnapshot = snapshot
+        pageSnapshotBitmap = bitmap
+
+        val incomingFrom = if (forward) width else -width * PAGE_PARALLAX_FRACTION
+        val outgoingTo = if (forward) -width * PAGE_PARALLAX_FRACTION else width
+        scrollView.translationX = incomingFrom
+        scrollView.alpha = 0f
+        titleView.alpha = 0f
+        snapshot.translationX = 0f
+        snapshot.alpha = 1f
+
+        val animator = ValueAnimator.ofFloat(0f, 1f)
+        animator.duration = PAGE_TRANSITION_MS
+        animator.interpolator = fastOutSlowIn
+        animator.addUpdateListener { animation ->
+            val t = animation.animatedFraction
+            scrollView.translationX = incomingFrom * (1f - t)
+            scrollView.alpha = t
+            titleView.alpha = t
+            snapshot.translationX = outgoingTo * t
+            snapshot.alpha = 1f - t
+        }
+        animator.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (pageAnimator !== animation) {
+                    return
+                }
+                pageAnimator = null
+                releasePageAnimation()
+            }
+        })
+        pageAnimator = animator
+        animator.start()
+    }
+
+    private fun endPageAnimation() {
+        val animator = pageAnimator
+        pageAnimator = null
+        animator?.cancel()
+        releasePageAnimation()
+    }
+
+    private fun releasePageAnimation() {
+        if (!::scrollView.isInitialized) {
+            return
+        }
+        scrollView.alpha = 1f
+        scrollView.translationX = 0f
+        if (::titleView.isInitialized) {
+            titleView.alpha = 1f
+        }
+        pageSnapshot?.let { pageView.removeView(it) }
+        pageSnapshot = null
+        pageSnapshotBitmap?.recycle()
+        pageSnapshotBitmap = null
+    }
+
+    private fun applyOpenTransition() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(
+                OVERRIDE_TRANSITION_OPEN,
+                if (animationsEnabled()) R.anim.settings_page_slide_in else 0,
+                0,
+            )
+        }
+    }
+
+    private fun finishWithTransition() {
+        val animate = animationsEnabled()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(
+                OVERRIDE_TRANSITION_CLOSE,
+                0,
+                if (animate) R.anim.settings_page_slide_out else 0,
+            )
+            finish()
+        } else {
+            finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, if (animate) R.anim.settings_page_slide_out else 0)
+        }
+    }
+
+    private fun animationsEnabled(): Boolean {
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            return false
+        }
+        return try {
+            android.provider.Settings.Global.getFloat(
+                contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) > 0f &&
+                android.provider.Settings.Global.getFloat(
+                    contentResolver,
+                    android.provider.Settings.Global.TRANSITION_ANIMATION_SCALE,
+                    1f,
+                ) > 0f &&
+                android.provider.Settings.Global.getFloat(
+                    contentResolver,
+                    android.provider.Settings.Global.WINDOW_ANIMATION_SCALE,
+                    1f,
+                ) > 0f
+        } catch (_: SecurityException) {
+            true
+        }
+    }
+
+    override fun onDestroy() {
+        endPageAnimation()
+        super.onDestroy()
+    }
+
+    private companion object {
+        private const val PAGE_TRANSITION_MS = 220L
+        private const val PAGE_PARALLAX_FRACTION = 0.25f
     }
 
     private fun buildSectionHeader(titleRes: Int): TextView {
@@ -724,8 +894,10 @@ class SettingsActivity : OxideActivity() {
     private fun popAndRefresh() {
         if (screens.size > 1) {
             screens.removeLast()
+            render(forward = false, animate = true)
+        } else {
+            render()
         }
-        render()
     }
 
     private fun requestDefaultBrowser(enable: Boolean) {

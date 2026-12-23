@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Setelan opens with a slide from the right + fade and closes in reverse. -->
+    <style name="Theme.Oxide.Settings" parent="@style/Theme.Oxide">
+        <item name="android:windowAnimationStyle">@style/SettingsWindowAnimation</item>
+    </style>
+
+    <style name="SettingsWindowAnimation">
+        <item name="android:windowEnterAnimation">@anim/settings_page_slide_in</item>
+        <item name="android:windowExitAnimation">@anim/settings_page_slide_out</item>
+    </style>
+</resources>
