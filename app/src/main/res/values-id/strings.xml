@@ -168,6 +168,90 @@
     <string name="permission_allow">Izinkan</string>
     <string name="permission_deny">Jangan izinkan</string>
 
+    <!-- Extensions -->
+    <string name="extensions_title">Ekstensi</string>
+    <string name="extensions_empty">Belum ada ekstensi terpasang</string>
+    <string name="extensions_section_installed">Terpasang</string>
+    <string name="extensions_section_install">Tersedia</string>
+    <string name="extensions_install_ublock">uBlock Origin</string>
+    <string name="extensions_install_ublock_summary">Pemblokir konten dari addons.mozilla.org</string>
+    <string name="extensions_install">Pasang</string>
+    <string name="extensions_installing">Memasang…</string>
+    <string name="extensions_install_success">Ekstensi terpasang</string>
+    <string name="extensions_install_failed_title">Gagal memasang ekstensi</string>
+    <string name="extensions_version">Versi %1$s</string>
+    <string name="extensions_popup">Popup</string>
+    <string name="extensions_settings">Setelan</string>
+    <string name="extensions_remove">Hapus</string>
+    <string name="extensions_remove_confirm_title">Hapus %1$s?</string>
+    <string name="extensions_remove_confirm_message">Ekstensi dan datanya akan dihapus dari perangkat ini.</string>
+    <string name="extensions_removed">Ekstensi dihapus</string>
+    <string name="extensions_private_tabs">Izinkan di tab private</string>
+    <string name="extensions_private_tabs_summary">Nonaktif secara default</string>
+    <string name="extensions_state_failed">Tidak dapat mengubah status ekstensi</string>
+    <string name="extensions_no_permissions">Tidak perlu izin khusus</string>
+    <string name="action_close_popup">Tutup popup</string>
+
+    <!-- Extension permission prompts -->
+    <string name="extension_prompt_install_title">Tambahkan %1$s?</string>
+    <string name="extension_prompt_update_title">Perbarui %1$s?</string>
+    <string name="extension_prompt_optional_title">Izinkan %1$s?</string>
+    <string name="extension_prompt_permissions">%1$s akan dapat:</string>
+    <string name="extension_prompt_new_permissions">%1$s meminta izin baru:</string>
+    <string name="extension_prompt_add">Tambahkan</string>
+    <string name="extension_prompt_update">Perbarui</string>
+    <string name="extension_prompt_technical_data">Bagikan data teknis dan interaksi dengan pengembang</string>
+    <string name="extension_prompt_data_collection">Ekstensi juga dapat mengumpulkan: %1$s</string>
+
+    <!-- Extension permissions -->
+    <string name="extension_permission_active_tab">Mengakses tab aktif</string>
+    <string name="extension_permission_alarms">Menjadwalkan alarm dan timer</string>
+    <string name="extension_permission_bookmarks">Membaca dan mengubah bookmark</string>
+    <string name="extension_permission_browsing_data">Menghapus data browsing</string>
+    <string name="extension_permission_clipboard">Membaca dan mengubah clipboard</string>
+    <string name="extension_permission_context_menus">Menambahkan item ke menu browser</string>
+    <string name="extension_permission_cookies">Membaca dan mengubah cookie</string>
+    <string name="extension_permission_dns">Menyelesaikan catatan DNS</string>
+    <string name="extension_permission_downloads">Mengelola unduhan</string>
+    <string name="extension_permission_history">Membaca dan mengubah history</string>
+    <string name="extension_permission_idle">Mendeteksi saat Anda tidak aktif</string>
+    <string name="extension_permission_management">Mengelola ekstensi Anda</string>
+    <string name="extension_permission_native_messaging">Bertukar pesan dengan aplikasi lain</string>
+    <string name="extension_permission_notifications">Menampilkan notifikasi</string>
+    <string name="extension_permission_privacy">Mengubah setelan privasi dan keamanan</string>
+    <string name="extension_permission_proxy">Mengontrol setelan proxy</string>
+    <string name="extension_permission_public_suffix">Mengidentifikasi situs dari public suffix</string>
+    <string name="extension_permission_search">Mengubah penyedia pencarian</string>
+    <string name="extension_permission_sessions">Memulihkan tab dan jendela</string>
+    <string name="extension_permission_storage">Menyimpan data di perangkat ini</string>
+    <string name="extension_permission_tabs">Membaca dan mengubah tab browser</string>
+    <string name="extension_permission_top_sites">Membaca situs yang paling sering Anda kunjungi</string>
+    <string name="extension_permission_web_navigation">Memantau navigasi halaman</string>
+    <string name="extension_permission_web_request">Memblokir dan mengubah permintaan jaringan</string>
+    <string name="extension_permission_all_sites">Mengakses data untuk semua situs web</string>
+
+    <!-- Extension data collection -->
+    <string name="extension_data_authentication">Informasi autentikasi</string>
+    <string name="extension_data_bookmarks">Informasi bookmark</string>
+    <string name="extension_data_browsing_activity">Aktivitas browsing</string>
+    <string name="extension_data_financial">Informasi keuangan dan pembayaran</string>
+    <string name="extension_data_health">Informasi kesehatan</string>
+    <string name="extension_data_location">Informasi lokasi</string>
+    <string name="extension_data_communications">Komunikasi pribadi</string>
+    <string name="extension_data_personal">Informasi identitas pribadi</string>
+    <string name="extension_data_search">Kata kunci pencarian</string>
+    <string name="extension_data_technical">Data teknis dan interaksi</string>
+    <string name="extension_data_website_activity">Aktivitas situs web</string>
+    <string name="extension_data_website_content">Konten situs web</string>
+
+    <!-- Extension errors -->
+    <string name="extension_error_network">Kesalahan jaringan saat mengunduh ekstensi.</string>
+    <string name="extension_error_corrupt">File ekstensi rusak atau formatnya salah.</string>
+    <string name="extension_error_blocked">Ekstensi ini diblokir dan tidak dapat dipasang.</string>
+    <string name="extension_error_incompatible">Ekstensi ini tidak kompatibel dengan versi Oxide ini.</string>
+    <string name="extension_error_canceled">Pemasangan dibatalkan.</string>
+    <string name="extension_error_generic">Ekstensi tidak dapat dipasang.</string>
+
     <string name="notification_channel_name">Notifikasi web</string>
     <string name="notification_channel_description">Notifikasi dari situs web</string>
 </resources>

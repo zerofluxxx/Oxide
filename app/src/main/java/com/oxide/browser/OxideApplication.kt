@@ -29,6 +29,8 @@ class OxideApplication : Application() {
         super.attachBaseContext(LocaleHelper.wrap(base))
     }
 
+    val extensions: ExtensionManager by lazy { ExtensionManager(this) }
+
     val runtime: GeckoRuntime by lazy {
         val builder = GeckoRuntimeSettings.Builder()
             .consoleOutput(false)
@@ -37,6 +39,7 @@ class OxideApplication : Application() {
             GeckoConfig.applyRuntimeSettings(runtime, settings)
             FaviconLoader.init(runtime)
             runtime.webNotificationDelegate = WebNotificationPresenter(this)
+            extensions.attach(runtime)
         }
     }
 

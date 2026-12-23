@@ -41,6 +41,7 @@ class BrowserMenu(
         fun onNewPrivateTab()
         fun onOpenHistory()
         fun onOpenBookmarks()
+        fun onOpenExtensions()
         fun onFindInPage()
         fun onToggleDesktopSite()
         fun onShare()
@@ -66,6 +67,7 @@ class BrowserMenu(
     private val newPrivateTabRow: View = content.findViewById(R.id.menu_new_private_tab)
     private val historyRow: View = content.findViewById(R.id.menu_history)
     private val bookmarksRow: View = content.findViewById(R.id.menu_bookmarks)
+    private val extensionsRow: View = content.findViewById(R.id.menu_extensions)
     private val findRow: View = content.findViewById(R.id.menu_find)
     private val desktopRow: View = content.findViewById(R.id.menu_desktop)
     private val desktopCheck: ImageView = content.findViewById(R.id.menu_desktop_check)
@@ -91,6 +93,7 @@ class BrowserMenu(
         bind(newPrivateTabRow) { callbacks.onNewPrivateTab() }
         bind(historyRow) { callbacks.onOpenHistory() }
         bind(bookmarksRow) { callbacks.onOpenBookmarks() }
+        bind(extensionsRow) { callbacks.onOpenExtensions() }
         bind(findRow) { callbacks.onFindInPage() }
         bind(desktopRow) { callbacks.onToggleDesktopSite() }
         bind(shareRow) { callbacks.onShare() }

@@ -142,10 +142,13 @@ class MainActivity : OxideActivity() {
         get() = (application as OxideApplication).history
     private val bookmarks: BookmarkStore
         get() = (application as OxideApplication).bookmarks
+    private val extensions: ExtensionManager
+        get() = (application as OxideApplication).extensions
     private lateinit var prefs: SharedPreferences
     private lateinit var settings: SettingsStore
     private var browserMenu: BrowserMenu? = null
     private var appliedTrackingProtection: TrackingProtection? = null
+    private var extensionActiveSession: GeckoSession? = null
 
     private class SystemPermissionRequest(
         val permissions: Array<String>,
@@ -175,6 +178,17 @@ class MainActivity : OxideActivity() {
             val tab = currentTab
             if (url.isNotEmpty() && tab != null) {
                 loadUri(tab, url)
+            }
+        }
+    }
+
+    private val extensionsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val url = result.data?.getStringExtra(ExtensionsActivity.EXTRA_URL).orEmpty()
+            if (url.isNotEmpty()) {
+                openExtensionOptions(url)
             }
         }
     }
@@ -554,6 +568,40 @@ class MainActivity : OxideActivity() {
         refreshChrome()
         refreshTabsUi()
         schedulePersist()
+        syncExtensionActiveTab(tab)
+    }
+
+    /**
+     * Tells GeckoView which tab is in front so extension actions and
+     * tabs.query({active: true}) resolve against it. A home tab has no Gecko
+     * window until its first navigation, so unless [openHomeSession] is set
+     * the last real page stays the active tab.
+     */
+    private fun syncExtensionActiveTab(tab: BrowserTab, openHomeSession: Boolean = false) {
+        val session = tab.session
+        if (!session.isOpen) {
+            if (!openHomeSession || !tab.isHome) {
+                return
+            }
+            ensureSessionOpen(tab)
+        }
+        val previous = extensionActiveSession
+        if (previous === session) {
+            return
+        }
+        extensionActiveSession = session
+        if (previous != null && previous.isOpen) {
+            extensions.setTabActive(previous, false)
+        }
+        extensions.setTabActive(session, true)
+    }
+
+    private fun clearExtensionActiveTab() {
+        val session = extensionActiveSession ?: return
+        extensionActiveSession = null
+        if (session.isOpen) {
+            extensions.setTabActive(session, false)
+        }
     }
 
     private fun closeTab(tab: BrowserTab) {
@@ -577,6 +625,7 @@ class MainActivity : OxideActivity() {
             } else {
                 currentTab = null
                 geckoView.releaseSession()
+                clearExtensionActiveTab()
             }
         }
 
@@ -1927,6 +1976,7 @@ class MainActivity : OxideActivity() {
         }
         tab.session.loadUri(uri)
         if (tab === currentTab) {
+            syncExtensionActiveTab(tab)
             refreshChrome()
             refreshTabsUi()
         }
@@ -1968,6 +2018,10 @@ class MainActivity : OxideActivity() {
         tab.thumbnail = null
         if (!tab.isPrivate) {
             ThumbnailStore.delete(ThumbnailStore.fileFor(cacheDir, tab.id))
+        }
+        if (extensionActiveSession === oldSession) {
+            extensionActiveSession = null
+            extensions.setTabActive(oldSession, false)
         }
         oldSession.close()
         if (tab === currentTab) {
@@ -2022,6 +2076,10 @@ class MainActivity : OxideActivity() {
 
                 override fun onOpenBookmarks() {
                     openLibrary(LibraryActivity.MODE_BOOKMARKS)
+                }
+
+                override fun onOpenExtensions() {
+                    openExtensions()
                 }
 
                 override fun onFindInPage() {
@@ -2144,6 +2202,30 @@ class MainActivity : OxideActivity() {
 
     private fun openSettings() {
         startActivity(Intent(this, SettingsActivity::class.java))
+    }
+
+    private fun openExtensions() {
+        // The extensions page starts Gecko anyway; make sure it also has an
+        // active tab so browser action popups can resolve even from home.
+        currentTab?.let { syncExtensionActiveTab(it, openHomeSession = true) }
+        extensionsLauncher.launch(Intent(this, ExtensionsActivity::class.java))
+    }
+
+    /**
+     * Extension option pages are normal pages, so they never open in a private
+     * tab: if the current tab is private, a fresh normal tab takes the URL.
+     */
+    private fun openExtensionOptions(url: String) {
+        val tab = currentTab
+        if (tab != null && !tab.isPrivate) {
+            loadUri(tab, url)
+            return
+        }
+        val newTab = buildTab(isPrivate = false, openedFromLink = true, openerId = tab?.id)
+        tabs.add(newTab)
+        selectTab(newTab)
+        loadUri(newTab, url)
+        refreshTabsUi()
     }
 
     // --- External links ---------------------------------------------------
