@@ -5,4 +5,10 @@
     <dimen name="toolbar_button_size">44dp</dimen>
     <dimen name="address_bar_height">40dp</dimen>
     <dimen name="progress_height">2dp</dimen>
+    <dimen name="tab_count_size">40dp</dimen>
+    <dimen name="panel_padding_h">12dp</dimen>
+    <dimen name="panel_header_padding_bottom">4dp</dimen>
+    <dimen name="panel_action_height">38dp</dimen>
+    <dimen name="tab_row_min_height">56dp</dimen>
+    <dimen name="tab_close_size">40dp</dimen>
 </resources>

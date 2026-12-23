@@ -1,92 +1,216 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/chrome_bg"
-    android:orientation="vertical">
+    android:background="@color/chrome_bg">
 
     <LinearLayout
-        android:id="@+id/toolbar"
+        android:id="@+id/chrome"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="@dimen/toolbar_padding_h"
-        android:paddingTop="@dimen/toolbar_padding_v"
-        android:paddingEnd="@dimen/toolbar_padding_h"
-        android:paddingBottom="@dimen/toolbar_padding_v">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <ImageButton
-            android:id="@+id/back"
-            android:layout_width="@dimen/toolbar_button_size"
-            android:layout_height="@dimen/toolbar_button_size"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/action_back"
-            android:padding="10dp"
-            android:src="@drawable/ic_arrow_back" />
-
-        <ImageButton
-            android:id="@+id/forward"
-            android:layout_width="@dimen/toolbar_button_size"
-            android:layout_height="@dimen/toolbar_button_size"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/action_forward"
-            android:padding="10dp"
-            android:src="@drawable/ic_arrow_forward" />
-
-        <EditText
-            android:id="@+id/address_bar"
-            android:layout_width="0dp"
-            android:layout_height="@dimen/address_bar_height"
-            android:layout_marginStart="2dp"
-            android:layout_marginEnd="2dp"
-            android:layout_weight="1"
-            android:autofillHints=""
-            android:background="@drawable/bg_address_bar"
+        <LinearLayout
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:hint="@string/address_bar_hint"
-            android:imeOptions="actionGo"
-            android:importantForAutofill="no"
-            android:inputType="textUri"
-            android:maxLines="1"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
-            android:selectAllOnFocus="true"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_secondary"
-            android:textSize="14sp" />
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/toolbar_padding_h"
+            android:paddingTop="@dimen/toolbar_padding_v"
+            android:paddingEnd="@dimen/toolbar_padding_h"
+            android:paddingBottom="@dimen/toolbar_padding_v">
 
-        <ImageButton
-            android:id="@+id/reload"
-            android:layout_width="@dimen/toolbar_button_size"
-            android:layout_height="@dimen/toolbar_button_size"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/action_reload"
-            android:padding="10dp"
-            android:src="@drawable/ic_refresh" />
+            <ImageButton
+                android:id="@+id/back"
+                android:layout_width="@dimen/toolbar_button_size"
+                android:layout_height="@dimen/toolbar_button_size"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/action_back"
+                android:padding="10dp"
+                android:src="@drawable/ic_arrow_back" />
+
+            <ImageButton
+                android:id="@+id/forward"
+                android:layout_width="@dimen/toolbar_button_size"
+                android:layout_height="@dimen/toolbar_button_size"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/action_forward"
+                android:padding="10dp"
+                android:src="@drawable/ic_arrow_forward" />
+
+            <EditText
+                android:id="@+id/address_bar"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/address_bar_height"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp"
+                android:layout_weight="1"
+                android:autofillHints=""
+                android:background="@drawable/bg_address_bar"
+                android:gravity="center_vertical"
+                android:hint="@string/address_bar_hint"
+                android:imeOptions="actionGo"
+                android:importantForAutofill="no"
+                android:inputType="textUri"
+                android:maxLines="1"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:selectAllOnFocus="true"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_secondary"
+                android:textSize="14sp" />
+
+            <ImageButton
+                android:id="@+id/reload"
+                android:layout_width="@dimen/toolbar_button_size"
+                android:layout_height="@dimen/toolbar_button_size"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/action_reload"
+                android:padding="10dp"
+                android:src="@drawable/ic_refresh" />
+
+            <TextView
+                android:id="@+id/tab_count"
+                android:layout_width="@dimen/tab_count_size"
+                android:layout_height="@dimen/tab_count_size"
+                android:layout_marginStart="2dp"
+                android:background="@drawable/bg_tab_count"
+                android:clickable="true"
+                android:contentDescription="@string/action_open_tabs"
+                android:focusable="true"
+                android:gravity="center"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/private_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/private_bg"
+            android:gravity="center_vertical"
+            android:paddingStart="14dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="4dp"
+            android:text="@string/private_banner"
+            android:textColor="@color/private_accent"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/progress_height"
+            android:max="100"
+            android:progressBackgroundTint="@android:color/transparent"
+            android:progressTint="@color/accent"
+            android:visibility="invisible" />
+
+        <FrameLayout
+            android:id="@+id/content"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <org.mozilla.geckoview.GeckoView
+                android:id="@+id/geckoview"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+        </FrameLayout>
     </LinearLayout>
 
-    <ProgressBar
-        android:id="@+id/progress"
-        style="?android:attr/progressBarStyleHorizontal"
+    <LinearLayout
+        android:id="@+id/tab_panel"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/progress_height"
-        android:max="100"
-        android:progressBackgroundTint="@android:color/transparent"
-        android:progressTint="@color/accent"
-        android:visibility="invisible" />
+        android:layout_height="match_parent"
+        android:background="@color/chrome_bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:orientation="vertical"
+        android:visibility="gone">
 
-    <FrameLayout
-        android:id="@+id/content"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <org.mozilla.geckoview.GeckoView
-            android:id="@+id/geckoview"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent" />
-    </FrameLayout>
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/toolbar_padding_h"
+            android:paddingTop="@dimen/toolbar_padding_v"
+            android:paddingEnd="@dimen/toolbar_padding_h"
+            android:paddingBottom="@dimen/panel_header_padding_bottom">
 
-</LinearLayout>
+            <TextView
+                android:id="@+id/tab_panel_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:text="@string/tabs"
+                android:textColor="@color/text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/close_tab_panel"
+                android:layout_width="@dimen/toolbar_button_size"
+                android:layout_height="@dimen/toolbar_button_size"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/action_close_tabs"
+                android:padding="10dp"
+                android:src="@drawable/ic_close" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/panel_padding_h"
+            android:paddingEnd="@dimen/panel_padding_h"
+            android:paddingBottom="@dimen/panel_padding_h">
+
+            <TextView
+                android:id="@+id/new_tab"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/panel_action_height"
+                android:layout_weight="1"
+                android:background="@drawable/bg_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="@string/new_tab"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/new_private_tab"
+                android:layout_width="0dp"
+                android:layout_height="@dimen/panel_action_height"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_chip_private"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="@string/new_private_tab"
+                android:textColor="@color/private_accent"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <ListView
+            android:id="@+id/tab_list"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:divider="@null"
+            android:listSelector="@android:color/transparent"
+            android:paddingBottom="@dimen/panel_padding_h"
+            android:scrollbars="vertical" />
+    </LinearLayout>
+
+</FrameLayout>

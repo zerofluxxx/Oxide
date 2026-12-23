@@ -5,5 +5,10 @@
     <color name="text_primary">#FFF2F3F5</color>
     <color name="text_secondary">#FF9AA0A6</color>
     <color name="accent">#FF5FD3C4</color>
+    <color name="tab_selected_bg">#FF2C2F37</color>
+    <color name="private_bg">#FF241B38</color>
+    <color name="private_address_bar">#FF3A2E55</color>
+    <color name="private_badge_bg">#FF3D2F63</color>
+    <color name="private_accent">#FFC9B3FF</color>
     <color name="ic_launcher_background">#FF1B1D22</color>
 </resources>
