@@ -36,6 +36,7 @@ dependencies {
     implementation("org.mozilla.geckoview:geckoview-arm64-v8a:162.0.20261218144139")
     implementation("androidx.core:core:1.20.0")
     implementation("androidx.activity:activity:1.13.1")
+    implementation("androidx.recyclerview:recyclerview:1.4.0")
 
     testImplementation("junit:junit:4.13.2")
 }

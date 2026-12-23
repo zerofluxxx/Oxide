@@ -17,6 +17,6 @@ class OxideApplication : Application() {
         val settings = GeckoRuntimeSettings.Builder()
             .consoleOutput(false)
             .build()
-        GeckoRuntime.create(this, settings)
+        GeckoRuntime.create(this, settings).also { FaviconLoader.init(it) }
     }
 }

@@ -1,0 +1,113 @@
+package com.oxide.browser
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import kotlin.math.roundToInt
+
+/**
+ * Stores small page thumbnails for the tab tray. Normal tabs keep their
+ * thumbnail in cacheDir as a small JPEG; the caller keeps private thumbnails
+ * only in memory on the tab itself.
+ */
+object ThumbnailStore {
+
+    const val MAX_WIDTH = 384
+    const val MAX_HEIGHT = 288
+    private const val CARD_ASPECT = 4f / 3f
+    private const val JPEG_QUALITY = 80
+    private const val FILE_PREFIX = "tab_thumb_"
+    private const val FILE_SUFFIX = ".jpg"
+
+    /** Size of the scaled thumbnail, preserving aspect ratio and never upscaling. */
+    fun scaledSize(
+        width: Int,
+        height: Int,
+        maxWidth: Int = MAX_WIDTH,
+        maxHeight: Int = MAX_HEIGHT,
+    ): Pair<Int, Int> {
+        if (width <= 0 || height <= 0 || maxWidth <= 0 || maxHeight <= 0) {
+            return 0 to 0
+        }
+        val scale = minOf(maxWidth.toFloat() / width, maxHeight.toFloat() / height, 1f)
+        val scaledWidth = (width * scale).roundToInt().coerceAtLeast(1)
+        val scaledHeight = (height * scale).roundToInt().coerceAtLeast(1)
+        return scaledWidth to scaledHeight
+    }
+
+    /**
+     * Crops a tall page capture to the top part of the page with the card's
+     * aspect ratio, then shrinks it to thumbnail size.
+     */
+    fun prepare(bitmap: Bitmap): Bitmap {
+        val cropHeight = minOf(bitmap.height, (bitmap.width / CARD_ASPECT).roundToInt().coerceAtLeast(1))
+        val cropped = if (cropHeight < bitmap.height) {
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, cropHeight)
+        } else {
+            bitmap
+        }
+        val (targetWidth, targetHeight) = scaledSize(cropped.width, cropped.height)
+        val scaled = if (targetWidth == cropped.width && targetHeight == cropped.height) {
+            cropped
+        } else {
+            Bitmap.createScaledBitmap(cropped, targetWidth, targetHeight, true)
+        }
+        if (cropped !== bitmap && scaled !== cropped) {
+            cropped.recycle()
+        }
+        return scaled
+    }
+
+    fun fileFor(cacheDir: File, tabId: Long): File =
+        File(cacheDir, "$FILE_PREFIX$tabId$FILE_SUFFIX")
+
+    fun save(file: File, bitmap: Bitmap) {
+        try {
+            val parent = file.parentFile ?: return
+            if (!parent.exists()) {
+                parent.mkdirs()
+            }
+            val tmp = File(parent, file.name + ".tmp")
+            FileOutputStream(tmp).use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
+                    tmp.delete()
+                    return
+                }
+            }
+            if (file.exists()) {
+                file.delete()
+            }
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+            }
+        } catch (_: IOException) {
+            // Thumbnails are best-effort; a failed write just leaves no image.
+        } catch (_: SecurityException) {
+        }
+    }
+
+    fun load(file: File): Bitmap? {
+        if (!file.isFile) {
+            return null
+        }
+        return try {
+            BitmapFactory.decodeFile(file.absolutePath)
+        } catch (_: OutOfMemoryError) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+    }
+
+    fun delete(file: File) {
+        try {
+            if (file.exists()) {
+                file.delete()
+            }
+        } catch (_: SecurityException) {
+        }
+    }
+}

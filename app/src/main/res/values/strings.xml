@@ -17,4 +17,11 @@
     <string name="private_badge">Private</string>
     <string name="private_banner">Mode private · halaman ini tidak disimpan</string>
     <string name="untitled_page">Halaman tanpa judul</string>
+
+    <string name="segment_private">Private</string>
+    <string name="segment_normal">Normal</string>
+    <string name="action_tab_menu">Menu tab</string>
+    <string name="close_all_tabs">Tutup semua tab</string>
+    <string name="action_new_tab_tray">Tab baru</string>
+    <string name="no_tabs">Tidak ada tab</string>
 </resources>

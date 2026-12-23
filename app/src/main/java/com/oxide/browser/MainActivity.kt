@@ -2,6 +2,7 @@ package com.oxide.browser
 
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -11,10 +12,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.ImageButton
-import android.widget.ListView
+import android.widget.ImageView
+import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -23,11 +24,15 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * One tab: its own GeckoSession plus the bits of UI state we need to draw the
@@ -46,6 +51,13 @@ private class BrowserTab(
     var sessionState: String? = null
     var canGoBack: Boolean = false
     var canGoForward: Boolean = false
+
+    /** Small thumbnail shown in the tab tray. Never written to disk for private tabs. */
+    var thumbnail: Bitmap? = null
+
+    /** Set when the tab is being closed so late captures do not bring it back. */
+    @Volatile
+    var closed: Boolean = false
 }
 
 class MainActivity : ComponentActivity() {
@@ -62,8 +74,16 @@ class MainActivity : ComponentActivity() {
     private lateinit var tabCountButton: TextView
     private lateinit var privateBanner: TextView
     private lateinit var tabPanel: View
-    private lateinit var tabPanelTitle: TextView
-    private lateinit var tabList: ListView
+    private lateinit var segmentPrivate: View
+    private lateinit var segmentNormal: View
+    private lateinit var segmentPrivateIcon: ImageView
+    private lateinit var segmentPrivateLabel: TextView
+    private lateinit var segmentNormalLabel: TextView
+    private lateinit var segmentNormalCount: TextView
+    private lateinit var segmentPrivateIndicator: View
+    private lateinit var segmentNormalIndicator: View
+    private lateinit var tabGrid: RecyclerView
+    private lateinit var tabEmpty: TextView
     private lateinit var tabAdapter: TabAdapter
 
     private lateinit var runtime: GeckoRuntime
@@ -72,6 +92,10 @@ class MainActivity : ComponentActivity() {
     private val tabs = ArrayList<BrowserTab>()
     private var currentTab: BrowserTab? = null
     private var nextTabId = 1L
+    private var showingPrivate = false
+
+    private val thumbnailExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val uiHandler = Handler(Looper.getMainLooper())
 
     private val persistHandler = Handler(Looper.getMainLooper())
     private val persistRunnable = Runnable { persistTabs() }
@@ -100,8 +124,16 @@ class MainActivity : ComponentActivity() {
         tabCountButton = findViewById(R.id.tab_count)
         privateBanner = findViewById(R.id.private_banner)
         tabPanel = findViewById(R.id.tab_panel)
-        tabPanelTitle = findViewById(R.id.tab_panel_title)
-        tabList = findViewById(R.id.tab_list)
+        segmentPrivate = findViewById(R.id.segment_private)
+        segmentNormal = findViewById(R.id.segment_normal)
+        segmentPrivateIcon = findViewById(R.id.segment_private_icon)
+        segmentPrivateLabel = findViewById(R.id.segment_private_label)
+        segmentNormalLabel = findViewById(R.id.segment_normal_label)
+        segmentNormalCount = findViewById(R.id.segment_normal_count)
+        segmentPrivateIndicator = findViewById(R.id.segment_private_indicator)
+        segmentNormalIndicator = findViewById(R.id.segment_normal_indicator)
+        tabGrid = findViewById(R.id.tab_grid)
+        tabEmpty = findViewById(R.id.tab_empty)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             applyEdgeToEdgeInsets()
@@ -133,13 +165,18 @@ class MainActivity : ComponentActivity() {
         }
 
         tabAdapter = TabAdapter()
-        tabList.adapter = tabAdapter
+        tabGrid.layoutManager = GridLayoutManager(this, 2)
+        tabGrid.adapter = tabAdapter
         // Swallow touches so clicks do not fall through to the browser chrome.
         tabPanel.setOnClickListener { }
 
         findViewById<View>(R.id.close_tab_panel).setOnClickListener { hideTabPanel() }
-        findViewById<View>(R.id.new_tab).setOnClickListener { openNewTab(isPrivate = false) }
-        findViewById<View>(R.id.new_private_tab).setOnClickListener { openNewTab(isPrivate = true) }
+        findViewById<View>(R.id.new_tab_button).setOnClickListener {
+            openNewTab(isPrivate = showingPrivate)
+        }
+        findViewById<View>(R.id.tab_menu).setOnClickListener { showTabMenu(it) }
+        segmentPrivate.setOnClickListener { setSegment(privateSegment = true) }
+        segmentNormal.setOnClickListener { setSegment(privateSegment = false) }
 
         runtime = (application as OxideApplication).runtime
 
@@ -158,6 +195,8 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         persistTabs()
         persistHandler.removeCallbacksAndMessages(null)
+        uiHandler.removeCallbacksAndMessages(null)
+        thumbnailExecutor.shutdownNow()
         if (this::geckoView.isInitialized) {
             geckoView.releaseSession()
         }
@@ -197,6 +236,7 @@ class MainActivity : ComponentActivity() {
             )
             tab.url = saved.url
             tab.title = saved.title
+            tab.thumbnail = ThumbnailStore.load(ThumbnailStore.fileFor(cacheDir, tab.id))
             attachDelegates(tab)
             tabs.add(tab)
             tab.session.open(runtime)
@@ -247,6 +287,11 @@ class MainActivity : ComponentActivity() {
         if (tabs.none { it === tab }) {
             return
         }
+        val previous = currentTab
+        if (previous != null && previous !== tab) {
+            // Capture while this tab is still the one attached to the view.
+            captureThumbnail(previous)
+        }
         currentTab = tab
         geckoView.setSession(tab.session)
         addressBar.clearFocus()
@@ -264,6 +309,11 @@ class MainActivity : ComponentActivity() {
         }
         val wasCurrent = tab === currentTab
         val nextId = TabStorage.selectionAfterClose(tabs.map { it.id }, index, tab.openerId)
+        tab.closed = true
+        tab.thumbnail = null
+        if (!tab.isPrivate) {
+            ThumbnailStore.delete(ThumbnailStore.fileFor(cacheDir, tab.id))
+        }
         tabs.removeAt(index)
 
         if (wasCurrent) {
@@ -405,6 +455,20 @@ class MainActivity : ComponentActivity() {
     private fun showTabPanel() {
         addressBar.clearFocus()
         hideKeyboard()
+        val tab = currentTab
+        if (tab == null) {
+            displayTabPanel()
+            return
+        }
+        // Grab the page thumbnail while this tab is still attached to GeckoView.
+        captureThumbnail(tab) { displayTabPanel() }
+    }
+
+    private fun displayTabPanel() {
+        if (isFinishing || isDestroyed) {
+            return
+        }
+        showingPrivate = currentTab?.isPrivate == true
         refreshTabsUi()
         tabPanel.visibility = View.VISIBLE
     }
@@ -413,11 +477,111 @@ class MainActivity : ComponentActivity() {
         tabPanel.visibility = View.GONE
     }
 
+    private fun setSegment(privateSegment: Boolean) {
+        if (showingPrivate == privateSegment) {
+            return
+        }
+        showingPrivate = privateSegment
+        refreshTabsUi()
+        tabGrid.scrollToPosition(0)
+    }
+
+    private fun showTabMenu(anchor: View) {
+        val popup = PopupMenu(this, anchor)
+        popup.menuInflater.inflate(R.menu.tab_tray_menu, popup.menu)
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.close_all_tabs -> {
+                    closeAllTabs()
+                    true
+                }
+                else -> false
+            }
+        }
+        popup.show()
+    }
+
+    private fun closeAllTabs() {
+        for (tab in tabs.toList()) {
+            closeTab(tab)
+        }
+    }
+
     private fun refreshTabsUi() {
         tabCountButton.text = tabs.size.toString()
         tabCountButton.contentDescription = getString(R.string.tab_count_description, tabs.size)
-        tabPanelTitle.text = getString(R.string.tab_panel_title, tabs.size)
-        tabAdapter.notifyDataSetChanged()
+        segmentNormalCount.text = tabs.count { !it.isPrivate }.toString()
+        updateSegmentUi()
+        tabAdapter.submit()
+        tabEmpty.visibility = if (tabAdapter.itemCount == 0) View.VISIBLE else View.GONE
+    }
+
+    private fun updateSegmentUi() {
+        val active = ContextCompat.getColor(this, R.color.tray_accent)
+        val inactive = ContextCompat.getColor(this, R.color.text_secondary)
+        segmentPrivateIndicator.visibility = if (showingPrivate) View.VISIBLE else View.INVISIBLE
+        segmentNormalIndicator.visibility = if (showingPrivate) View.INVISIBLE else View.VISIBLE
+        segmentPrivateIcon.imageTintList = ColorStateList.valueOf(if (showingPrivate) active else inactive)
+        segmentPrivateLabel.setTextColor(if (showingPrivate) active else inactive)
+        segmentNormalLabel.setTextColor(if (showingPrivate) inactive else active)
+        segmentNormalCount.setTextColor(if (showingPrivate) inactive else active)
+        segmentNormalCount.backgroundTintList = ColorStateList.valueOf(if (showingPrivate) inactive else active)
+    }
+
+    // --- Thumbnails -------------------------------------------------------
+
+    private fun captureThumbnail(tab: BrowserTab, onComplete: (() -> Unit)? = null) {
+        if (tab.closed || geckoView.session !== tab.session) {
+            onComplete?.invoke()
+            return
+        }
+        try {
+            geckoView.capturePixels().accept({ bitmap ->
+                if (bitmap != null) {
+                    storeThumbnail(tab, bitmap, onComplete)
+                } else {
+                    onComplete?.invoke()
+                }
+            }, {
+                onComplete?.invoke()
+            })
+        } catch (_: Exception) {
+            onComplete?.invoke()
+        }
+    }
+
+    private fun storeThumbnail(tab: BrowserTab, bitmap: Bitmap, onComplete: (() -> Unit)?) {
+        thumbnailExecutor.execute {
+            val scaled = try {
+                ThumbnailStore.prepare(bitmap)
+            } catch (_: Exception) {
+                null
+            } catch (_: OutOfMemoryError) {
+                null
+            }
+            if (scaled == null) {
+                uiHandler.post { onComplete?.invoke() }
+                return@execute
+            }
+            if (scaled !== bitmap) {
+                bitmap.recycle()
+            }
+            uiHandler.post {
+                val stillOpen = !tab.closed && tabs.any { it === tab }
+                if (!stillOpen) {
+                    scaled.recycle()
+                } else {
+                    tab.thumbnail = scaled
+                    if (!tab.isPrivate) {
+                        ThumbnailStore.save(ThumbnailStore.fileFor(cacheDir, tab.id), scaled)
+                    }
+                    if (tabPanel.visibility == View.VISIBLE) {
+                        tabAdapter.notifyDataSetChanged()
+                    }
+                }
+                onComplete?.invoke()
+            }
+        }
     }
 
     private fun refreshChrome() {
@@ -436,33 +600,53 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private inner class TabAdapter : BaseAdapter() {
-        override fun getCount(): Int = tabs.size
-        override fun getItem(position: Int): Any = tabs[position]
-        override fun getItemId(position: Int): Long = tabs[position].id
+    private inner class TabAdapter : RecyclerView.Adapter<TabViewHolder>() {
+        private val items = ArrayList<BrowserTab>()
 
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = convertView ?: layoutInflater.inflate(R.layout.item_tab, parent, false)
-            val tab = tabs[position]
+        fun submit() {
+            items.clear()
+            items.addAll(tabs.filter { it.isPrivate == showingPrivate })
+            notifyDataSetChanged()
+        }
 
+        override fun getItemCount(): Int = items.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TabViewHolder {
+            val view = layoutInflater.inflate(R.layout.item_tab, parent, false)
+            return TabViewHolder(view)
+        }
+
+        override fun onBindViewHolder(holder: TabViewHolder, position: Int) {
+            holder.bind(items[position])
+        }
+    }
+
+    private inner class TabViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        private val favicon: ImageView = itemView.findViewById(R.id.tab_favicon)
+        private val title: TextView = itemView.findViewById(R.id.tab_title)
+        private val thumbnail: ImageView = itemView.findViewById(R.id.tab_thumbnail)
+        private val close: ImageButton = itemView.findViewById(R.id.tab_close)
+
+        fun bind(tab: BrowserTab) {
             val displayTitle = tab.title.ifBlank { tab.url }.ifBlank {
                 getString(R.string.untitled_page)
             }
-            view.findViewById<TextView>(R.id.tab_title).text = displayTitle
-            view.findViewById<TextView>(R.id.tab_url).apply {
-                text = tab.url
-                visibility = if (tab.url.isNotEmpty() && tab.url != displayTitle) View.VISIBLE else View.GONE
+            title.text = displayTitle
+            itemView.setBackgroundResource(
+                if (tab === currentTab) R.drawable.bg_tab_card_active else R.drawable.bg_tab_card,
+            )
+            val thumb = tab.thumbnail
+            if (thumb != null) {
+                thumbnail.setImageBitmap(thumb)
+            } else {
+                thumbnail.setImageDrawable(null)
             }
-            view.findViewById<TextView>(R.id.tab_private_badge).visibility =
-                if (tab.isPrivate) View.VISIBLE else View.GONE
-            view.isActivated = tab === currentTab
-
-            view.setOnClickListener {
+            FaviconLoader.load(favicon, tab.url, tab.isPrivate, R.drawable.ic_globe)
+            itemView.setOnClickListener {
                 selectTab(tab)
                 hideTabPanel()
             }
-            view.findViewById<ImageButton>(R.id.tab_close).setOnClickListener { closeTab(tab) }
-            return view
+            close.setOnClickListener { closeTab(tab) }
         }
     }
 
