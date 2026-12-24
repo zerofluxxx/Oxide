@@ -1,5 +1,7 @@
 package com.oxide.browser
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.animation.ValueAnimator
 import android.app.AlertDialog
@@ -9,12 +11,18 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
 import android.text.TextUtils
+import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.Window
+import android.view.inputmethod.EditorInfo
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -31,6 +39,10 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.Image
 import org.mozilla.geckoview.WebExtension
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 import kotlin.math.min
 
 /**
@@ -54,11 +66,27 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
     private var popupSession: GeckoSession? = null
     private var popupView: GeckoView? = null
 
+    private var storeMode = false
+    private val storeAddons = ArrayList<StoreAddon>()
+    private var storeQuery = ""
+    private var storeLoading = false
+    private var storeLoaded = false
+    private var storeError = false
+    private var storeRequestId = 0
+    private var installingStoreGuid: String? = null
+    private val storeExecutor = Executors.newSingleThreadExecutor()
+    private val iconExecutor = Executors.newFixedThreadPool(2)
+    private val iconHandler = Handler(Looper.getMainLooper())
+    private val storeIcons = object : LruCache<String, Bitmap>(2048) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            (value.byteCount / 1024).coerceAtLeast(1)
+    }
+
     private val observer = ExtensionManager.Observer { render() }
 
     private val backCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
-            finishWithTransition()
+            handleBack()
         }
     }
 
@@ -74,7 +102,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         loading = findViewById(R.id.extensions_loading)
 
         findViewById<View>(R.id.extensions_back).setOnClickListener {
-            finishWithTransition()
+            handleBack()
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -111,6 +139,8 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         manager.removeObserver(observer)
         manager.clearPromptHost(this)
         manager.clearPopupHost(this)
+        storeExecutor.shutdownNow()
+        iconExecutor.shutdownNow()
         super.onDestroy()
     }
 
@@ -122,6 +152,14 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         }
         val scrollY = scroll.scrollY
         content.removeAllViews()
+        findViewById<TextView>(R.id.extensions_title).setText(
+            if (storeMode) R.string.extensions_store_title else R.string.extensions_title,
+        )
+        if (storeMode) {
+            loading.visibility = View.GONE
+            renderStore()
+            return
+        }
         if (!manager.loaded) {
             loading.visibility = View.VISIBLE
             return
@@ -141,6 +179,9 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             }
         }
 
+        content.addView(sectionHeader(R.string.extensions_section_store))
+        content.addView(buildStoreEntryCard())
+
         if (extensions.none { it.id == ExtensionDefaults.UBLOCK_ORIGIN_ID }) {
             content.addView(sectionHeader(R.string.extensions_section_install))
             content.addView(buildUblockCard())
@@ -148,6 +189,331 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
 
         if (scrollY > 0) {
             scroll.post { scroll.scrollTo(0, scrollY) }
+        }
+    }
+
+    private fun handleBack() {
+        if (storeMode) {
+            storeMode = false
+            render()
+        } else {
+            finishWithTransition()
+        }
+    }
+
+    // --- Extension store --------------------------------------------------
+
+    private fun buildStoreEntryCard(): View {
+        val card = card()
+        val row = baseRow(clickable = true)
+        row.addView(
+            textColumn(
+                R.string.extensions_store_browse,
+                getString(R.string.extensions_store_summary),
+                color(R.color.text_secondary),
+            ),
+        )
+        val chevron = ImageView(this)
+        chevron.setImageResource(R.drawable.ic_chevron_right)
+        chevron.imageTintList = ColorStateList.valueOf(color(R.color.text_secondary))
+        chevron.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        chevron.layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+            marginStart = dp(8)
+        }
+        row.addView(chevron)
+        row.setOnClickListener { openStore() }
+        card.addView(row)
+        return card
+    }
+
+    private fun openStore() {
+        storeMode = true
+        scroll.post { scroll.scrollTo(0, 0) }
+        if (!storeLoaded && !storeLoading) {
+            loadStore(storeQuery)
+        } else {
+            render()
+        }
+    }
+
+    private fun renderStore() {
+        content.addView(buildStoreSearchRow())
+        if (storeLoading) {
+            content.addView(storeMessage(R.string.extensions_store_loading, color(R.color.text_secondary)))
+            return
+        }
+        if (storeError) {
+            content.addView(storeMessage(R.string.extensions_store_error, color(R.color.danger)))
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.setPadding(dp(16), 0, dp(16), dp(8))
+            row.addView(
+                actionButton(R.string.extensions_store_retry, destructive = false) {
+                    loadStore(storeQuery)
+                },
+            )
+            content.addView(row)
+            return
+        }
+        if (storeAddons.isEmpty()) {
+            content.addView(storeMessage(R.string.extensions_store_empty, color(R.color.text_secondary)))
+            return
+        }
+        for (addon in storeAddons) {
+            content.addView(buildStoreCard(addon))
+        }
+    }
+
+    private fun buildStoreSearchRow(): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.background = ContextCompat.getDrawable(this, R.drawable.bg_home_search)
+        row.setPadding(dp(14), 0, dp(4), 0)
+        row.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(48),
+        ).apply {
+            setMargins(dp(16), dp(12), dp(16), dp(8))
+        }
+
+        val input = EditText(this)
+        input.hint = getString(R.string.extensions_store_search_hint)
+        input.setText(storeQuery)
+        input.setTextColor(color(R.color.text_primary))
+        input.setHintTextColor(color(R.color.text_secondary))
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        input.background = null
+        input.setSingleLine(true)
+        input.inputType = InputType.TYPE_CLASS_TEXT
+        input.imeOptions = EditorInfo.IME_ACTION_SEARCH
+        input.layoutParams = LinearLayout.LayoutParams(
+            0,
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            1f,
+        )
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                loadStore(input.text.toString())
+                true
+            } else {
+                false
+            }
+        }
+        row.addView(input)
+
+        val search = ImageView(this)
+        search.setImageResource(R.drawable.ic_search)
+        search.imageTintList = ColorStateList.valueOf(color(R.color.accent))
+        search.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        search.setPadding(dp(10), dp(10), dp(10), dp(10))
+        search.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        search.contentDescription = getString(R.string.extensions_store_search)
+        search.isClickable = true
+        search.isFocusable = true
+        search.setOnClickListener { loadStore(input.text.toString()) }
+        row.addView(search)
+        return row
+    }
+
+    private fun storeMessage(textRes: Int, textColor: Int): TextView {
+        val message = TextView(this)
+        message.setText(textRes)
+        message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        message.setTextColor(textColor)
+        message.gravity = Gravity.CENTER
+        message.setPadding(dp(16), dp(28), dp(16), dp(16))
+        return message
+    }
+
+    private fun buildStoreCard(addon: StoreAddon): View {
+        val card = card()
+        val top = LinearLayout(this)
+        top.orientation = LinearLayout.HORIZONTAL
+        top.gravity = Gravity.CENTER_VERTICAL
+        top.setPadding(dp(16), dp(12), dp(16), dp(12))
+
+        val icon = ImageView(this)
+        icon.setImageResource(R.drawable.ic_extension)
+        icon.imageTintList = ColorStateList.valueOf(color(R.color.text_secondary))
+        icon.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        icon.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        loadStoreIcon(addon.iconUrl, icon)
+        top.addView(icon)
+
+        val column = LinearLayout(this)
+        column.orientation = LinearLayout.VERTICAL
+        column.layoutParams = LinearLayout.LayoutParams(
+            0,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            1f,
+        ).apply {
+            marginStart = dp(14)
+        }
+
+        val name = TextView(this)
+        name.text = addon.name
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        name.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        name.setTextColor(color(R.color.text_primary))
+        name.maxLines = 2
+        name.ellipsize = TextUtils.TruncateAt.END
+        column.addView(name)
+
+        if (addon.version.isNotEmpty()) {
+            val version = TextView(this)
+            version.text = getString(R.string.extensions_version, addon.version)
+            version.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            version.setTextColor(color(R.color.text_secondary))
+            version.setPadding(0, dp(2), 0, 0)
+            column.addView(version)
+        }
+
+        if (addon.summary.isNotEmpty()) {
+            val summary = TextView(this)
+            summary.text = addon.summary
+            summary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            summary.setTextColor(color(R.color.text_secondary))
+            summary.maxLines = 3
+            summary.ellipsize = TextUtils.TruncateAt.END
+            summary.setPadding(0, dp(4), 0, 0)
+            column.addView(summary)
+        }
+        top.addView(column)
+        card.addView(top)
+        card.addView(divider())
+
+        val installed = manager.installedExtensions().any { it.id == addon.guid }
+        val installingThis = manager.installing && installingStoreGuid == addon.guid
+        val label = when {
+            installingThis -> R.string.extensions_installing
+            installed -> R.string.extensions_store_installed
+            else -> R.string.extensions_install
+        }
+        val actions = LinearLayout(this)
+        actions.orientation = LinearLayout.HORIZONTAL
+        actions.setPadding(dp(8), 0, dp(8), 0)
+        val install = actionButton(label, destructive = false) {
+            installStoreAddon(addon)
+        }
+        install.isEnabled = !installed && !manager.installing
+        install.alpha = if (install.isEnabled) 1f else 0.5f
+        actions.addView(install)
+        card.addView(actions)
+        return card
+    }
+
+    private fun installStoreAddon(addon: StoreAddon) {
+        if (manager.installing) {
+            return
+        }
+        installingStoreGuid = addon.guid
+        render()
+        manager.install(addon.installUrl) { error ->
+            if (isFinishing || isDestroyed) {
+                return@install
+            }
+            installingStoreGuid = null
+            if (error == null) {
+                Toast.makeText(
+                    this,
+                    R.string.extensions_install_success,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else if (!ExtensionErrors.isUserCanceled(error)) {
+                Toast.makeText(
+                    this,
+                    ExtensionErrors.messageRes(error),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            render()
+        }
+    }
+
+    private fun loadStore(query: String) {
+        val request = ++storeRequestId
+        storeQuery = query.trim()
+        storeLoading = true
+        storeError = false
+        scroll.post { scroll.scrollTo(0, 0) }
+        render()
+        val language = resources.configuration.locales[0].toLanguageTag()
+        storeExecutor.execute {
+            val result = runCatching { AddonStore.fetch(storeQuery, language) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed || request != storeRequestId) {
+                    return@runOnUiThread
+                }
+                storeLoading = false
+                if (result.isSuccess) {
+                    storeAddons.clear()
+                    storeAddons.addAll(result.getOrDefault(emptyList()))
+                    storeLoaded = true
+                    storeError = false
+                } else {
+                    storeError = true
+                }
+                render()
+            }
+        }
+    }
+
+    private fun loadStoreIcon(url: String, view: ImageView) {
+        if (url.isEmpty()) {
+            return
+        }
+        val cached = storeIcons.get(url)
+        if (cached != null) {
+            view.imageTintList = null
+            view.setImageBitmap(cached)
+            return
+        }
+        view.tag = url
+        iconExecutor.execute {
+            val bitmap = fetchStoreIcon(url) ?: return@execute
+            iconHandler.post {
+                if (isFinishing || isDestroyed || view.tag != url) {
+                    return@post
+                }
+                storeIcons.put(url, bitmap)
+                view.imageTintList = null
+                view.setImageBitmap(bitmap)
+            }
+        }
+    }
+
+    private fun fetchStoreIcon(url: String): Bitmap? {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 10_000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("Accept", "image/*")
+        connection.setRequestProperty("User-Agent", "Oxide/0.1")
+        try {
+            if (connection.responseCode != 200) {
+                return null
+            }
+            val bytes = connection.inputStream.use { input ->
+                val out = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > 512 * 1024) {
+                        return null
+                    }
+                    out.write(buffer, 0, read)
+                }
+                out.toByteArray()
+            }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) {
+            return null
+        } finally {
+            connection.disconnect()
         }
     }
 

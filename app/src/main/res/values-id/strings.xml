@@ -220,6 +220,17 @@
     <string name="extensions_empty">Belum ada ekstensi terpasang</string>
     <string name="extensions_section_installed">Terpasang</string>
     <string name="extensions_section_install">Tersedia</string>
+    <string name="extensions_section_store">Toko</string>
+    <string name="extensions_store_title">Toko ekstensi</string>
+    <string name="extensions_store_browse">Jelajahi add-on</string>
+    <string name="extensions_store_summary">Pasang ekstensi dari addons.mozilla.org</string>
+    <string name="extensions_store_search_hint">Cari add-on</string>
+    <string name="extensions_store_search">Cari</string>
+    <string name="extensions_store_loading">Memuat…</string>
+    <string name="extensions_store_empty">Tidak ada ekstensi ditemukan</string>
+    <string name="extensions_store_error">Gagal memuat toko ekstensi</string>
+    <string name="extensions_store_retry">Coba lagi</string>
+    <string name="extensions_store_installed">Terpasang</string>
     <string name="extensions_install_ublock">uBlock Origin</string>
     <string name="extensions_install_ublock_summary">Pemblokir konten dari addons.mozilla.org</string>
     <string name="extensions_install">Pasang</string>

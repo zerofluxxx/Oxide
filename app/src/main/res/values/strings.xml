@@ -220,6 +220,17 @@
     <string name="extensions_empty">No extensions installed</string>
     <string name="extensions_section_installed">Installed</string>
     <string name="extensions_section_install">Available</string>
+    <string name="extensions_section_store">Store</string>
+    <string name="extensions_store_title">Extension store</string>
+    <string name="extensions_store_browse">Browse add-ons</string>
+    <string name="extensions_store_summary">Install extensions from addons.mozilla.org</string>
+    <string name="extensions_store_search_hint">Search add-ons</string>
+    <string name="extensions_store_search">Search</string>
+    <string name="extensions_store_loading">Loading…</string>
+    <string name="extensions_store_empty">No extensions found</string>
+    <string name="extensions_store_error">Could not load the extension store</string>
+    <string name="extensions_store_retry">Retry</string>
+    <string name="extensions_store_installed">Installed</string>
     <string name="extensions_install_ublock">uBlock Origin</string>
     <string name="extensions_install_ublock_summary">Content blocker from addons.mozilla.org</string>
     <string name="extensions_install">Install</string>
