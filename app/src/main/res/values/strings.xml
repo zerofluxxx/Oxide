@@ -331,7 +331,8 @@
     <string name="private_tabs_notification_channel_name">Private tabs</string>
     <string name="private_tabs_notification_channel_description">Shown while private tabs are open</string>
     <string name="private_tabs_notification_title">Private tabs open</string>
-    <string name="private_tabs_notification_text">Tap to close private tabs</string>
+    <string name="private_tabs_notification_text">Private session is active</string>
+    <string name="private_tabs_notification_action">Close private tabs</string>
     <string name="download_notification_channel_name">Downloads</string>
     <string name="download_notification_channel_description">File downloads</string>
     <string name="download_notification_size">%1$s / %2$s</string>

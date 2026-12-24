@@ -1613,8 +1613,8 @@ class MainActivity : OxideActivity() {
             return
         }
         // Uniform "cover" scaling, anchored at the top: the page capture keeps
-        // its proportions, and when it reaches a 4:3 card it matches the crop
-        // ThumbnailStore prepared.
+        // its proportions, matches the card's top crop at the card bounds and
+        // fills the page bounds 1:1.
         val scale = max(rect.width() / bitmapWidth, rect.height() / bitmapHeight)
         transitionMatrix.reset()
         transitionMatrix.setScale(scale, scale)
@@ -1929,6 +1929,29 @@ class MainActivity : OxideActivity() {
         private val title: TextView = itemView.findViewById(R.id.tab_title)
         private val thumbnail: ImageView = itemView.findViewById(R.id.tab_thumbnail)
         private val close: ImageButton = itemView.findViewById(R.id.tab_close)
+        private val thumbnailMatrix = Matrix()
+
+        init {
+            thumbnail.scaleType = ImageView.ScaleType.MATRIX
+            thumbnail.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                fitThumbnail()
+            }
+        }
+
+        private fun fitThumbnail() {
+            val drawable = thumbnail.drawable ?: return
+            val viewWidth = thumbnail.width.toFloat()
+            val viewHeight = thumbnail.height.toFloat()
+            val bitmapWidth = drawable.intrinsicWidth.toFloat()
+            val bitmapHeight = drawable.intrinsicHeight.toFloat()
+            if (viewWidth <= 0f || viewHeight <= 0f || bitmapWidth <= 0f || bitmapHeight <= 0f) {
+                return
+            }
+            val scale = maxOf(viewWidth / bitmapWidth, viewHeight / bitmapHeight)
+            thumbnailMatrix.setScale(scale, scale)
+            thumbnailMatrix.postTranslate((viewWidth - bitmapWidth * scale) / 2f, 0f)
+            thumbnail.imageMatrix = thumbnailMatrix
+        }
 
         fun bind(tab: BrowserTab) {
             val displayTitle = if (tab.isHome) {
@@ -1945,6 +1968,7 @@ class MainActivity : OxideActivity() {
             val thumb = tab.thumbnail
             if (thumb != null) {
                 thumbnail.setImageBitmap(thumb)
+                fitThumbnail()
             } else {
                 thumbnail.setImageDrawable(null)
             }

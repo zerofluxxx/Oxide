@@ -331,7 +331,8 @@
     <string name="private_tabs_notification_channel_name">Tab private</string>
     <string name="private_tabs_notification_channel_description">Ditampilkan saat tab private terbuka</string>
     <string name="private_tabs_notification_title">Tab private terbuka</string>
-    <string name="private_tabs_notification_text">Ketuk untuk menutup tab private</string>
+    <string name="private_tabs_notification_text">Sesi private sedang aktif</string>
+    <string name="private_tabs_notification_action">Tutup tab private</string>
     <string name="download_notification_channel_name">Unduhan</string>
     <string name="download_notification_channel_description">Unduhan file</string>
     <string name="download_notification_size">%1$s / %2$s</string>

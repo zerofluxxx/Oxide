@@ -40,8 +40,8 @@
         <receiver
             android:name=".DownloadActionReceiver"
             android:exported="false" />
-        <receiver
-            android:name=".PrivateTabsActionReceiver"
+        <service
+            android:name=".PrivateTabsNotificationService"
             android:exported="false" />
         <activity
             android:name=".SettingsActivity"

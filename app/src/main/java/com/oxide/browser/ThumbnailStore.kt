@@ -16,7 +16,6 @@ object ThumbnailStore {
 
     const val MAX_WIDTH = 384
     const val MAX_HEIGHT = 288
-    private const val CARD_ASPECT = 4f / 3f
     private const val JPEG_QUALITY = 80
     private const val FILE_PREFIX = "tab_thumb_"
     private const val FILE_SUFFIX = ".jpg"
@@ -38,26 +37,18 @@ object ThumbnailStore {
     }
 
     /**
-     * Crops a tall page capture to the top part of the page with the card's
-     * aspect ratio, then shrinks it to thumbnail size.
+     * Shrinks a page capture to thumbnail size, preserving the full page aspect
+     * so the same bitmap works in the tray card and as a page transition.
      */
     fun prepare(bitmap: Bitmap): Bitmap {
-        val cropHeight = minOf(bitmap.height, (bitmap.width / CARD_ASPECT).roundToInt().coerceAtLeast(1))
-        val cropped = if (cropHeight < bitmap.height) {
-            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, cropHeight)
-        } else {
-            bitmap
+        val (targetWidth, targetHeight) = scaledSize(bitmap.width, bitmap.height)
+        if (targetWidth <= 0 || targetHeight <= 0) {
+            return bitmap
         }
-        val (targetWidth, targetHeight) = scaledSize(cropped.width, cropped.height)
-        val scaled = if (targetWidth == cropped.width && targetHeight == cropped.height) {
-            cropped
-        } else {
-            Bitmap.createScaledBitmap(cropped, targetWidth, targetHeight, true)
+        if (targetWidth == bitmap.width && targetHeight == bitmap.height) {
+            return bitmap
         }
-        if (cropped !== bitmap && scaled !== cropped) {
-            cropped.recycle()
-        }
-        return scaled
+        return Bitmap.createScaledBitmap(bitmap, targetWidth, targetHeight, true)
     }
 
     fun fileFor(cacheDir: File, tabId: Long): File =

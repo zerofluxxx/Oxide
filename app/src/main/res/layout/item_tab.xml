@@ -53,6 +53,6 @@
         android:background="@drawable/bg_tab_thumbnail"
         android:clipToOutline="true"
         android:contentDescription="@null"
-        android:scaleType="centerCrop" />
+        android:scaleType="matrix" />
 
 </LinearLayout>

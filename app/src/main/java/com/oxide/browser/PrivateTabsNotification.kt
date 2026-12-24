@@ -4,18 +4,19 @@ import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 
 /** Ongoing "private tabs open" notification. Tapping it closes the private tabs. */
 object PrivateTabsNotification {
 
-    const val ACTION_CLOSE_PRIVATE_TABS = "com.oxide.browser.action.CLOSE_PRIVATE_TABS"
+    const val ACTION_ERASE = "com.oxide.browser.action.ERASE_PRIVATE_TABS"
 
     private const val CHANNEL_ID = "oxide_private_tabs"
     private const val NOTIFICATION_ID = 1500
@@ -30,10 +31,10 @@ object PrivateTabsNotification {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         ensureChannel(context, manager)
 
-        val closeIntent = Intent(context, PrivateTabsActionReceiver::class.java).apply {
-            action = ACTION_CLOSE_PRIVATE_TABS
+        val closeIntent = Intent(context, PrivateTabsNotificationService::class.java).apply {
+            action = ACTION_ERASE
         }
-        val pendingIntent = PendingIntent.getBroadcast(
+        val pendingIntent = PendingIntent.getService(
             context,
             NOTIFICATION_ID,
             closeIntent,
@@ -44,6 +45,11 @@ object PrivateTabsNotification {
             .setContentTitle(context.getString(R.string.private_tabs_notification_title))
             .setContentText(context.getString(R.string.private_tabs_notification_text))
             .setContentIntent(pendingIntent)
+            .addAction(
+                R.drawable.ic_mask,
+                context.getString(R.string.private_tabs_notification_action),
+                pendingIntent,
+            )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
@@ -71,14 +77,17 @@ object PrivateTabsNotification {
     }
 }
 
-/** Closes any open private tabs without bringing Oxide to the foreground. */
-class PrivateTabsActionReceiver : BroadcastReceiver() {
+/** Closes open private tabs without starting an activity or bringing Oxide forward. */
+class PrivateTabsNotificationService : Service() {
 
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != PrivateTabsNotification.ACTION_CLOSE_PRIVATE_TABS) {
-            return
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == PrivateTabsNotification.ACTION_ERASE) {
+            PrivateTabsNotification.cancel(this)
+            (applicationContext as? OxideApplication)?.closePrivateTabs?.invoke()
         }
-        PrivateTabsNotification.cancel(context)
-        (context.applicationContext as? OxideApplication)?.closePrivateTabs?.invoke()
+        stopSelf(startId)
+        return START_NOT_STICKY
     }
 }
