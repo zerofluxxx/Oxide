@@ -40,3 +40,22 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 }
+
+android {
+    signingConfigs {
+        create("release") {
+            storeFile = file(System.getProperty("user.home") + "/oxide-release.jks")
+            storePassword = providers.gradleProperty("OXIDE_PASS").orNull
+            keyAlias = "oxide"
+            keyPassword = providers.gradleProperty("OXIDE_PASS").orNull
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+}

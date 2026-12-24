@@ -546,7 +546,7 @@ class SettingsActivity : OxideActivity() {
             add(
                 Row.Value(
                     titleRes = R.string.settings_doh_title,
-                    value = { getString(settings.dohProvider.labelRes) },
+                    value = { getString(settings.dohProtection.labelRes) },
                     onClick = { push(buildDohScreen()) },
                 ),
             )
@@ -572,14 +572,18 @@ class SettingsActivity : OxideActivity() {
                 ),
             )
             add(
-                Row.Toggle(
+                Row.Value(
                     titleRes = R.string.settings_clear_on_exit_title,
-                    summaryRes = R.string.settings_clear_on_exit_summary,
-                    checked = { settings.clearOnExit },
-                    onChange = { enabled ->
-                        settings.clearOnExit = enabled
-                        settings.pendingClearOnExit = enabled
+                    value = {
+                        getString(
+                            if (settings.clearOnExit) {
+                                R.string.settings_clear_on_exit_on
+                            } else {
+                                R.string.settings_clear_on_exit_off
+                            },
+                        )
                     },
+                    onClick = { push(buildClearOnExitScreen()) },
                 ),
             )
 
@@ -665,6 +669,34 @@ class SettingsActivity : OxideActivity() {
 
     private fun buildDohScreen(): Screen = Screen(R.string.settings_doh_title) {
         buildList {
+            for (level in DohProtection.entries) {
+                add(
+                    Row.Choice(
+                        titleRes = level.labelRes,
+                        selected = settings.dohProtection == level,
+                        summaryRes = level.summaryRes,
+                        onClick = {
+                            if (settings.dohProtection != level) {
+                                settings.dohProtection = level
+                                applyRuntimeSettings()
+                            }
+                            render()
+                        },
+                    ),
+                )
+            }
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_doh_provider_title,
+                    value = { getString(settings.dohProvider.labelRes) },
+                    onClick = { push(buildDohProviderScreen()) },
+                ),
+            )
+        }
+    }
+
+    private fun buildDohProviderScreen(): Screen = Screen(R.string.settings_doh_provider_title) {
+        buildList {
             for (provider in DohProvider.entries) {
                 add(
                     Row.Choice(
@@ -737,7 +769,7 @@ class SettingsActivity : OxideActivity() {
 
     private fun buildClearDataScreen(): Screen = Screen(R.string.settings_clear_data_title) {
         buildList {
-            for (type in ClearDataType.entries) {
+            for (type in ClearDataType.DEFAULT) {
                 add(
                     Row.Toggle(
                         titleRes = type.labelRes,
@@ -764,6 +796,41 @@ class SettingsActivity : OxideActivity() {
             )
         }
     }
+
+    private fun buildClearOnExitScreen(): Screen =
+        Screen(R.string.settings_clear_on_exit_title) {
+            buildList {
+                add(
+                    Row.Toggle(
+                        titleRes = R.string.settings_clear_on_exit_title,
+                        summaryRes = R.string.settings_clear_on_exit_summary,
+                        checked = { settings.clearOnExit },
+                        onChange = { enabled ->
+                            settings.clearOnExit = enabled
+                            settings.pendingClearOnExit = enabled
+                        },
+                    ),
+                )
+                for (type in ClearDataType.entries) {
+                    add(
+                        Row.Toggle(
+                            titleRes = type.labelRes,
+                            summaryRes = type.summaryRes,
+                            checked = { type in settings.clearOnExitTypes },
+                            onChange = { enabled ->
+                                val current = settings.clearOnExitTypes.toMutableSet()
+                                if (enabled) {
+                                    current.add(type)
+                                } else {
+                                    current.remove(type)
+                                }
+                                settings.clearOnExitTypes = current
+                            },
+                        ),
+                    )
+                }
+            }
+        }
 
     private fun showCustomDohDialog() {
         val input = EditText(this).apply {

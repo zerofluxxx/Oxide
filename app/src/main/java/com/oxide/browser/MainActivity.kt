@@ -52,6 +52,8 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.WebResponse
+import java.io.InputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -144,6 +146,8 @@ class MainActivity : OxideActivity() {
         get() = (application as OxideApplication).bookmarks
     private val extensions: ExtensionManager
         get() = (application as OxideApplication).extensions
+    private val downloadController: DownloadController
+        get() = (application as OxideApplication).downloadController
     private lateinit var prefs: SharedPreferences
     private lateinit var settings: SettingsStore
     private var browserMenu: BrowserMenu? = null
@@ -157,6 +161,7 @@ class MainActivity : OxideActivity() {
 
     private val pendingSystemPermissions = ArrayDeque<SystemPermissionRequest>()
     private var activeSystemPermission: SystemPermissionRequest? = null
+    private val pendingDownloadBodies = ArrayList<InputStream>()
 
     private val systemPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -300,6 +305,7 @@ class MainActivity : OxideActivity() {
 
     override fun onResume() {
         super.onResume()
+        downloadController.ensureRunning()
         syncTrackingProtection()
     }
 
@@ -331,6 +337,11 @@ class MainActivity : OxideActivity() {
         if (pending) {
             settings.pendingClearOnExit = false
             if (settings.clearOnExit) {
+                val clearTypes = settings.clearOnExitTypes
+                if (ClearDataType.OPEN_TABS in clearTypes) {
+                    // Drops the saved tab list so restoreTabs starts clean.
+                    clearStoredTabs()
+                }
                 var resumed = false
                 var timeout: Runnable? = null
                 fun proceed(success: Boolean) {
@@ -345,7 +356,7 @@ class MainActivity : OxideActivity() {
                     restoreTabs()
                     onReady()
                 }
-                BrowsingDataCleaner.clear(this, settings.clearDataTypes) { success ->
+                BrowsingDataCleaner.clear(this, clearTypes) { success ->
                     uiHandler.post { proceed(success) }
                 }
                 // Never leave the browser blank if GeckoView's clear never
@@ -407,6 +418,10 @@ class MainActivity : OxideActivity() {
             request.onResult(false)
         }
         pendingSystemPermissions.clear()
+        for (body in pendingDownloadBodies) {
+            runCatching { body.close() }
+        }
+        pendingDownloadBodies.clear()
         shutdownTransitions()
         persistHandler.removeCallbacksAndMessages(null)
         uiHandler.removeCallbacksAndMessages(null)
@@ -774,6 +789,10 @@ class MainActivity : OxideActivity() {
                 closeTab(tab)
             }
 
+            override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
+                handleExternalResponse(tab, response)
+            }
+
             // GeckoView 162 reports both a composited frame and a contentful
             // paint. Either one means the new session has something on screen;
             // onFirstComposite is the one that fires again after a tab is
@@ -966,6 +985,75 @@ class MainActivity : OxideActivity() {
             .setNegativeButton(R.string.permission_deny) { _, _ -> onDeny() }
             .setOnCancelListener { onDeny() }
             .show()
+    }
+
+    private fun handleExternalResponse(tab: BrowserTab, response: WebResponse) {
+        val referrer = tab.url.takeIf {
+            it != response.uri && it.startsWith("http", ignoreCase = true)
+        }.orEmpty()
+        val info = downloadInfoFrom(response, referrer)
+        runCatching { response.setReadTimeoutMillis(0) }
+        val body = response.body
+        if (body == null) {
+            Toast.makeText(this, R.string.download_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isFinishing || isDestroyed) {
+            runCatching { body.close() }
+            return
+        }
+        if (isDangerousDownload(info)) {
+            confirmDangerousDownload(info, body, tab.isPrivate)
+            return
+        }
+        Toast.makeText(this, R.string.download_started, Toast.LENGTH_SHORT).show()
+        beginDownload(info, body, tab.isPrivate)
+    }
+
+    private fun confirmDangerousDownload(
+        info: DownloadInfo,
+        body: InputStream,
+        isPrivate: Boolean,
+    ) {
+        pendingDownloadBodies.add(body)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.download_confirm_title)
+            .setMessage(getString(R.string.download_dangerous_message, info.fileName))
+            .setNegativeButton(android.R.string.cancel) { _, _ ->
+                releasePendingDownloadBody(body, close = true)
+            }
+            .setPositiveButton(R.string.download) { _, _ ->
+                releasePendingDownloadBody(body, close = false)
+                beginDownload(info, body, isPrivate)
+            }
+            .setOnCancelListener {
+                releasePendingDownloadBody(body, close = true)
+            }
+            .show()
+    }
+
+    private fun releasePendingDownloadBody(body: InputStream, close: Boolean) {
+        pendingDownloadBodies.remove(body)
+        if (close) {
+            runCatching { body.close() }
+        }
+    }
+
+    private fun beginDownload(info: DownloadInfo, body: InputStream, isPrivate: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            requestSystemPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE)) { granted ->
+                if (granted) {
+                    downloadController.enqueue(info, isPrivate, body)
+                } else {
+                    runCatching { body.close() }
+                    Toast.makeText(this, R.string.download_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+            return
+        }
+        // Notifications are optional here, so never hold the stream for the prompt.
+        requestSystemPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) { }
+        downloadController.enqueue(info, isPrivate, body)
     }
 
     private fun requestSystemPermissions(
@@ -2076,6 +2164,10 @@ class MainActivity : OxideActivity() {
 
                 override fun onOpenBookmarks() {
                     openLibrary(LibraryActivity.MODE_BOOKMARKS)
+                }
+
+                override fun onOpenDownloads() {
+                    openLibrary(LibraryActivity.MODE_DOWNLOADS)
                 }
 
                 override fun onOpenExtensions() {

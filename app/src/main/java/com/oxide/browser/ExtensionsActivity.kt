@@ -44,6 +44,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
 
     private lateinit var manager: ExtensionManager
     private lateinit var root: View
+    private lateinit var scroll: ScrollView
     private lateinit var content: LinearLayout
     private lateinit var loading: ProgressBar
 
@@ -68,6 +69,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         setContentView(R.layout.activity_extensions)
 
         root = findViewById(R.id.extensions_root)
+        scroll = findViewById(R.id.extensions_scroll)
         content = findViewById(R.id.extensions_content)
         loading = findViewById(R.id.extensions_loading)
 
@@ -107,6 +109,8 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         cancelActivePrompt()
         dismissPopup()
         manager.removeObserver(observer)
+        manager.clearPromptHost(this)
+        manager.clearPopupHost(this)
         super.onDestroy()
     }
 
@@ -116,6 +120,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         if (!::content.isInitialized) {
             return
         }
+        val scrollY = scroll.scrollY
         content.removeAllViews()
         if (!manager.loaded) {
             loading.visibility = View.VISIBLE
@@ -139,6 +144,10 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         if (extensions.none { it.id == ExtensionDefaults.UBLOCK_ORIGIN_ID }) {
             content.addView(sectionHeader(R.string.extensions_section_install))
             content.addView(buildUblockCard())
+        }
+
+        if (scrollY > 0) {
+            scroll.post { scroll.scrollTo(0, scrollY) }
         }
     }
 
@@ -218,7 +227,11 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         top.addView(enableSwitch)
         card.addView(top)
 
-        val popupAction = if (meta.enabled) manager.actionFor(extension) else null
+        val popupAction = if (meta.enabled) {
+            manager.actionFor(extension)?.takeIf { it.enabled == true }
+        } else {
+            null
+        }
         val optionsUrl = meta.optionsPageUrl
         card.addView(divider())
 
@@ -233,8 +246,10 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
                     // An action click needs an active tab, and the extension
                     // page can be open before the browser ever announced one.
                     manager.reassertActiveTab()
+                    val action = manager.actionFor(extension)?.takeIf { it.enabled == true }
+                        ?: return@actionButton
                     try {
-                        popupAction.click()
+                        action.click()
                     } catch (_: Exception) {
                     }
                 },
@@ -364,6 +379,9 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
     }
 
     private fun startUblockInstall() {
+        if (manager.installing) {
+            return
+        }
         installErrorRes = null
         render()
         manager.install(ExtensionDefaults.UBLOCK_ORIGIN_URL) { error ->
@@ -380,8 +398,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             } else if (ExtensionErrors.isUserCanceled(error)) {
                 installErrorRes = null
             } else {
-                val code = (error as? WebExtension.InstallException)?.code ?: 0
-                installErrorRes = ExtensionErrors.messageRes(code)
+                installErrorRes = ExtensionErrors.messageRes(error)
             }
             render()
         }
@@ -545,7 +562,9 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         }
 
         var technicalCheck: CheckBox? = null
-        if (ExtensionPermissions.requestsTechnicalData(dataCollectionPermissions)) {
+        if (kind == ExtensionManager.PromptKind.INSTALL &&
+            ExtensionPermissions.requestsTechnicalData(dataCollectionPermissions)
+        ) {
             val check = CheckBox(this)
             check.setText(R.string.extension_prompt_technical_data)
             check.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)

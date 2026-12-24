@@ -32,6 +32,7 @@
 
     <string name="history">History</string>
     <string name="bookmarks">Bookmarks</string>
+    <string name="downloads">Downloads</string>
     <string name="find_in_page">Find in page</string>
     <string name="desktop_site">Desktop site</string>
     <string name="share">Share</string>
@@ -69,8 +70,26 @@
     <string name="bookmarks_title">Bookmarks</string>
     <string name="history_empty">No history yet</string>
     <string name="bookmarks_empty">No bookmarks yet</string>
+    <string name="downloads_empty">No downloads yet</string>
+    <string name="download">Download</string>
+    <string name="download_confirm_title">Download file?</string>
+    <string name="download_dangerous_message">This type of file can harm your device. Download %1$s anyway?</string>
+    <string name="download_complete">Download complete</string>
+    <string name="download_started">Download started</string>
+    <string name="download_open">Open</string>
+    <string name="download_failed">Download failed</string>
+    <string name="download_open_failed">No app can open this file</string>
     <string name="action_delete_history_entry">Remove from history</string>
     <string name="action_delete_bookmark">Remove bookmark</string>
+    <string name="download_progress_size">Downloading… %1$s / %2$s (%3$d%%)</string>
+    <string name="download_progress_unknown_bytes">Downloading… %1$s</string>
+    <string name="download_completed_with_size">Download complete · %1$s</string>
+    <string name="download_paused">Paused</string>
+    <string name="download_paused_size">Paused · %1$s / %2$s (%3$d%%)</string>
+    <string name="download_paused_unknown_bytes">Paused · %1$s</string>
+    <string name="action_pause_download">Stop download</string>
+    <string name="action_resume_download">Resume download</string>
+    <string name="action_delete_download">Delete download</string>
     <string name="action_clear_history">Clear all history</string>
     <string name="clear_history_confirm_title">Clear all history?</string>
     <string name="clear_history_confirm_message">All history entries on this device will be deleted.</string>
@@ -108,7 +127,15 @@
     <string name="settings_https_only_private">Private tabs only</string>
     <string name="settings_https_only_all">All tabs</string>
     <string name="settings_doh_title">DNS over HTTPS</string>
-    <string name="settings_doh_off">Off</string>
+    <string name="settings_doh_protection_off">Off</string>
+    <string name="settings_doh_protection_off_summary">Use the system DNS</string>
+    <string name="settings_doh_protection_default">Default protection</string>
+    <string name="settings_doh_protection_default_summary">Use DNS over HTTPS when available</string>
+    <string name="settings_doh_protection_increased">Increased protection</string>
+    <string name="settings_doh_protection_increased_summary">Always use DNS over HTTPS, with system DNS as fallback</string>
+    <string name="settings_doh_protection_max">Max protection</string>
+    <string name="settings_doh_protection_max_summary">Only use DNS over HTTPS; pages fail if it is unavailable</string>
+    <string name="settings_doh_provider_title">Provider</string>
     <string name="settings_doh_cloudflare">Cloudflare</string>
     <string name="settings_doh_quad9">Quad9</string>
     <string name="settings_doh_adguard">AdGuard</string>
@@ -130,16 +157,22 @@
     <string name="settings_site_permissions_mixed">Mixed</string>
     <string name="settings_clear_data_title">Delete browsing data</string>
     <string name="settings_clear_data_summary">Choose the types of data to delete</string>
+    <string name="settings_clear_data_type_open_tabs">Open tabs</string>
     <string name="settings_clear_data_type_history">History</string>
     <string name="settings_clear_data_type_cookies">Cookies and site data</string>
+    <string name="settings_clear_data_type_cookies_summary">You\'ll be logged out of most sites</string>
     <string name="settings_clear_data_type_cache">Cached files</string>
+    <string name="settings_clear_data_type_cache_summary">Frees up storage space</string>
     <string name="settings_clear_data_type_site_settings">Site settings</string>
+    <string name="settings_clear_data_type_downloads">Downloads</string>
     <string name="settings_clear_data_button">Delete data</string>
     <string name="settings_clear_data_confirm_title">Delete browsing data?</string>
     <string name="settings_clear_data_confirm_message">The selected data will be deleted from this device.</string>
     <string name="settings_clear_data_none">Select at least one type of data</string>
     <string name="settings_clear_on_exit_title">Delete browsing data on quit</string>
     <string name="settings_clear_on_exit_summary">Deleted the next time Oxide opens</string>
+    <string name="settings_clear_on_exit_on">On</string>
+    <string name="settings_clear_on_exit_off">Off</string>
 
     <!-- Settings: advanced -->
     <string name="settings_open_in_app_title">Open links in apps</string>
@@ -254,4 +287,9 @@
 
     <string name="notification_channel_name">Web notifications</string>
     <string name="notification_channel_description">Notifications from websites</string>
+    <string name="download_notification_channel_name">Downloads</string>
+    <string name="download_notification_channel_description">File downloads</string>
+    <string name="download_notification_size">%1$s / %2$s</string>
+    <string name="download_notification_pause">Pause</string>
+    <string name="download_notification_cancel">Cancel</string>
 </resources>

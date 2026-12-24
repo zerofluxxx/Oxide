@@ -52,6 +52,20 @@ class SettingsStore(context: Context) {
         get() = DohProvider.fromId(prefs.getString(KEY_DOH_PROVIDER, null))
         set(value) = prefs.edit().putString(KEY_DOH_PROVIDER, value.id).apply()
 
+    var dohProtection: DohProtection
+        get() {
+            prefs.getString(KEY_DOH_PROTECTION, null)?.let { return DohProtection.fromId(it) }
+            // Older versions had no protection level: a real provider meant
+            // DoH with fallback, "off" (or nothing) meant disabled.
+            val legacyProvider = prefs.getString(KEY_DOH_PROVIDER, null)
+            return if (legacyProvider == null || legacyProvider == "off") {
+                DohProtection.OFF
+            } else {
+                DohProtection.DEFAULT
+            }
+        }
+        set(value) = prefs.edit().putString(KEY_DOH_PROTECTION, value.id).apply()
+
     var dohCustomUri: String
         get() = prefs.getString(KEY_DOH_CUSTOM_URI, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_DOH_CUSTOM_URI, value).apply()
@@ -84,6 +98,16 @@ class SettingsStore(context: Context) {
                 .apply()
         }
 
+    var clearOnExitTypes: Set<ClearDataType>
+        get() = prefs.getStringSet(KEY_CLEAR_ON_EXIT_TYPES, null)
+            ?.let(ClearDataType::fromIds)
+            ?: ClearDataType.DEFAULT
+        set(value) {
+            prefs.edit()
+                .putStringSet(KEY_CLEAR_ON_EXIT_TYPES, value.mapTo(HashSet()) { it.id })
+                .apply()
+        }
+
     fun sitePermission(type: SitePermissionType): SitePermissionPolicy =
         SitePermissionPolicy.fromId(prefs.getString(sitePermissionKey(type), null))
 
@@ -104,6 +128,7 @@ class SettingsStore(context: Context) {
         const val KEY_LANGUAGE = "language"
         const val KEY_HTTPS_ONLY = "https_only_mode"
         const val KEY_DOH_PROVIDER = "doh_provider"
+        const val KEY_DOH_PROTECTION = "doh_protection"
         const val KEY_DOH_CUSTOM_URI = "doh_custom_uri"
         const val KEY_TRACKING_PROTECTION = "tracking_protection"
         const val KEY_CLEAR_ON_EXIT = "clear_on_exit"
@@ -111,6 +136,7 @@ class SettingsStore(context: Context) {
         const val KEY_REMOTE_DEBUGGING = "remote_debugging"
         const val KEY_EXTERNAL_LINKS = "external_link_policy"
         const val KEY_CLEAR_TYPES = "clear_data_types"
+        const val KEY_CLEAR_ON_EXIT_TYPES = "clear_on_exit_types"
         const val KEY_SITE_PERMISSION_PREFIX = "site_permission_"
     }
 }

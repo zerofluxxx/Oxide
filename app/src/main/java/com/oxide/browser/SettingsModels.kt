@@ -93,12 +93,53 @@ enum class HttpsOnlyMode(val id: String, val labelRes: Int, val geckoValue: Int)
 }
 
 /**
+ * Firefox-style DoH protection levels. GeckoView 162.0.2 only has three TRR
+ * modes, so Default and Increased both mean TRR_MODE_FIRST (2): DoH with the
+ * system DNS as fallback. Max means TRR_MODE_ONLY (3), no fallback.
+ */
+enum class DohProtection(
+    val id: String,
+    val labelRes: Int,
+    val summaryRes: Int,
+    val trrMode: Int,
+) {
+    OFF(
+        "off",
+        R.string.settings_doh_protection_off,
+        R.string.settings_doh_protection_off_summary,
+        0,
+    ),
+    DEFAULT(
+        "default",
+        R.string.settings_doh_protection_default,
+        R.string.settings_doh_protection_default_summary,
+        2,
+    ),
+    INCREASED(
+        "increased",
+        R.string.settings_doh_protection_increased,
+        R.string.settings_doh_protection_increased_summary,
+        2,
+    ),
+    MAX(
+        "max",
+        R.string.settings_doh_protection_max,
+        R.string.settings_doh_protection_max_summary,
+        3,
+    ),
+    ;
+
+    companion object {
+        fun fromId(id: String?): DohProtection =
+            entries.firstOrNull { it.id == id } ?: OFF
+    }
+}
+
+/**
  * DNS over HTTPS providers. The built-in URIs are the canonical DoH endpoints
- * for each resolver; any non-off provider is applied with TRR mode FIRST
- * (GeckoRuntimeSettings.TRR_MODE_FIRST = 2, verified in 162.0.2).
+ * for each resolver; the provider only matters while [DohProtection] is not off.
  */
 enum class DohProvider(val id: String, val labelRes: Int, private val builtInUri: String?) {
-    OFF("off", R.string.settings_doh_off, null),
     CLOUDFLARE(
         "cloudflare",
         R.string.settings_doh_cloudflare,
@@ -118,13 +159,12 @@ enum class DohProvider(val id: String, val labelRes: Int, private val builtInUri
     ;
 
     fun resolveUri(customUri: String?): String? = when (this) {
-        OFF -> null
         CUSTOM -> normalizeCustomUri(customUri)
         else -> builtInUri
     }
 
     companion object {
-        val DEFAULT = OFF
+        val DEFAULT = CLOUDFLARE
 
         fun fromId(id: String?): DohProvider =
             entries.firstOrNull { it.id == id } ?: DEFAULT
@@ -203,25 +243,48 @@ enum class ExternalLinkPolicy(val id: String, val labelRes: Int) {
  * StorageController.ClearFlags values:
  *   COOKIES = 1, NETWORK_CACHE = 2, IMAGE_CACHE = 4, DOM_STORAGES = 16,
  *   AUTH_SESSIONS = 32, PERMISSIONS = 64, ALL_CACHES = 6, SITE_SETTINGS = 192.
- * There is no GeckoView flag for history or form data in this version; history
- * is Oxide's own local store.
+ * There is no GeckoView flag for history, open tabs or downloads in this
+ * version; those are Oxide's own stores.
  */
-enum class ClearDataType(val id: String, val labelRes: Int, val geckoFlags: Long) {
+enum class ClearDataType(
+    val id: String,
+    val labelRes: Int,
+    val geckoFlags: Long,
+    /** Second line under the switch, as Firefox explains a few types. */
+    val summaryRes: Int? = null,
+) {
+    OPEN_TABS("open_tabs", R.string.settings_clear_data_type_open_tabs, 0L),
     HISTORY("history", R.string.settings_clear_data_type_history, 0L),
-    COOKIES("cookies", R.string.settings_clear_data_type_cookies, 1L or 16L),
-    CACHE("cache", R.string.settings_clear_data_type_cache, 2L or 4L),
+    COOKIES(
+        "cookies",
+        R.string.settings_clear_data_type_cookies,
+        1L or 16L,
+        R.string.settings_clear_data_type_cookies_summary,
+    ),
+    CACHE(
+        "cache",
+        R.string.settings_clear_data_type_cache,
+        2L or 4L,
+        R.string.settings_clear_data_type_cache_summary,
+    ),
     SITE_SETTINGS("site_settings", R.string.settings_clear_data_type_site_settings, 192L),
+    DOWNLOADS("downloads", R.string.settings_clear_data_type_downloads, 0L),
     ;
 
     companion object {
-        val ALL: Set<ClearDataType> = entries.toSet()
+        /**
+         * Types the manual "Delete browsing data" screen offers, and the
+         * default for both that screen and "Delete browsing data on quit".
+         * Open tabs and downloads stay opt-in so enabling the quit delete
+         * cannot close tabs the user did not ask to lose.
+         */
+        val DEFAULT: Set<ClearDataType> = setOf(HISTORY, COOKIES, CACHE, SITE_SETTINGS)
 
         fun fromIds(ids: Set<String>?): Set<ClearDataType> {
             if (ids == null) {
-                return ALL
+                return DEFAULT
             }
-            val picked = entries.filter { it.id in ids }.toSet()
-            return picked
+            return entries.filter { it.id in ids }.toSet()
         }
     }
 }

@@ -129,6 +129,13 @@ object ExtensionErrors {
     fun isUserCanceled(error: Throwable?): Boolean =
         error is WebExtension.InstallException && isUserCanceled(error.code)
 
+    /** Install failures that are not [WebExtension.InstallException]s map to generic copy. */
+    fun messageRes(error: Throwable?): Int {
+        val code = (error as? WebExtension.InstallException)?.code
+            ?: return R.string.extension_error_generic
+        return messageRes(code)
+    }
+
     fun messageRes(code: Int): Int = when (code) {
         WebExtension.InstallException.ErrorCodes.ERROR_NETWORK_FAILURE ->
             R.string.extension_error_network
@@ -146,8 +153,9 @@ object ExtensionErrors {
         WebExtension.InstallException.ErrorCodes.ERROR_UNEXPECTED_ADDON_VERSION,
         WebExtension.InstallException.ErrorCodes.ERROR_ADMIN_INSTALL_ONLY,
         -> R.string.extension_error_incompatible
-        WebExtension.InstallException.ErrorCodes.ERROR_USER_CANCELED ->
-            R.string.extension_error_canceled
+        WebExtension.InstallException.ErrorCodes.ERROR_USER_CANCELED,
+        WebExtension.InstallException.ErrorCodes.ERROR_POSTPONED,
+        -> R.string.extension_error_canceled
         else -> R.string.extension_error_generic
     }
 }

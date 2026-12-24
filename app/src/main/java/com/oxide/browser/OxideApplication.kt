@@ -29,6 +29,11 @@ class OxideApplication : Application() {
         super.attachBaseContext(LocaleHelper.wrap(base))
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        downloadController
+    }
+
     val extensions: ExtensionManager by lazy { ExtensionManager(this) }
 
     val runtime: GeckoRuntime by lazy {
@@ -49,5 +54,13 @@ class OxideApplication : Application() {
 
     val bookmarks: BookmarkStore by lazy {
         BookmarkStore(File(filesDir, "bookmarks.txt"))
+    }
+
+    val downloads: DownloadStore by lazy {
+        DownloadStore(File(filesDir, "downloads.txt"))
+    }
+
+    val downloadController: DownloadController by lazy {
+        DownloadController(this, downloads) { runtime }
     }
 }

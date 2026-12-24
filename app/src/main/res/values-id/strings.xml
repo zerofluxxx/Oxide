@@ -32,6 +32,7 @@
 
     <string name="history">History</string>
     <string name="bookmarks">Bookmark</string>
+    <string name="downloads">Unduhan</string>
     <string name="find_in_page">Cari di halaman</string>
     <string name="desktop_site">Situs desktop</string>
     <string name="share">Bagikan</string>
@@ -69,8 +70,26 @@
     <string name="bookmarks_title">Bookmark</string>
     <string name="history_empty">Belum ada history</string>
     <string name="bookmarks_empty">Belum ada bookmark</string>
+    <string name="downloads_empty">Belum ada unduhan</string>
+    <string name="download">Unduh</string>
+    <string name="download_confirm_title">Unduh file?</string>
+    <string name="download_dangerous_message">Jenis file ini dapat membahayakan perangkat Anda. Tetap unduh %1$s?</string>
+    <string name="download_complete">Unduhan selesai</string>
+    <string name="download_started">Unduhan dimulai</string>
+    <string name="download_open">Buka</string>
+    <string name="download_failed">Unduhan gagal</string>
+    <string name="download_open_failed">Tidak ada aplikasi untuk membuka file ini</string>
     <string name="action_delete_history_entry">Hapus dari history</string>
     <string name="action_delete_bookmark">Hapus bookmark</string>
+    <string name="download_progress_size">Mengunduh… %1$s / %2$s (%3$d%%)</string>
+    <string name="download_progress_unknown_bytes">Mengunduh… %1$s</string>
+    <string name="download_completed_with_size">Unduhan selesai · %1$s</string>
+    <string name="download_paused">Dijeda</string>
+    <string name="download_paused_size">Dijeda · %1$s / %2$s (%3$d%%)</string>
+    <string name="download_paused_unknown_bytes">Dijeda · %1$s</string>
+    <string name="action_pause_download">Hentikan unduhan</string>
+    <string name="action_resume_download">Lanjutkan unduhan</string>
+    <string name="action_delete_download">Hapus unduhan</string>
     <string name="action_clear_history">Hapus semua history</string>
     <string name="clear_history_confirm_title">Hapus semua history?</string>
     <string name="clear_history_confirm_message">Semua entri history di perangkat ini akan dihapus.</string>
@@ -108,7 +127,15 @@
     <string name="settings_https_only_private">Tab private</string>
     <string name="settings_https_only_all">Semua tab</string>
     <string name="settings_doh_title">DNS over HTTPS</string>
-    <string name="settings_doh_off">Mati</string>
+    <string name="settings_doh_protection_off">Nonaktif</string>
+    <string name="settings_doh_protection_off_summary">Gunakan DNS sistem</string>
+    <string name="settings_doh_protection_default">Perlindungan default</string>
+    <string name="settings_doh_protection_default_summary">Gunakan DNS over HTTPS jika tersedia</string>
+    <string name="settings_doh_protection_increased">Perlindungan meningkat</string>
+    <string name="settings_doh_protection_increased_summary">Selalu gunakan DNS over HTTPS, dengan DNS sistem sebagai cadangan</string>
+    <string name="settings_doh_protection_max">Perlindungan maksimal</string>
+    <string name="settings_doh_protection_max_summary">Hanya gunakan DNS over HTTPS; halaman gagal dimuat jika tidak tersedia</string>
+    <string name="settings_doh_provider_title">Penyedia</string>
     <string name="settings_doh_cloudflare">Cloudflare</string>
     <string name="settings_doh_quad9">Quad9</string>
     <string name="settings_doh_adguard">AdGuard</string>
@@ -130,16 +157,22 @@
     <string name="settings_site_permissions_mixed">Beragam</string>
     <string name="settings_clear_data_title">Hapus data browsing</string>
     <string name="settings_clear_data_summary">Pilih jenis data yang akan dihapus</string>
+    <string name="settings_clear_data_type_open_tabs">Tab terbuka</string>
     <string name="settings_clear_data_type_history">History</string>
     <string name="settings_clear_data_type_cookies">Cookie dan data situs</string>
+    <string name="settings_clear_data_type_cookies_summary">Anda akan keluar dari sebagian besar situs</string>
     <string name="settings_clear_data_type_cache">Cache</string>
+    <string name="settings_clear_data_type_cache_summary">Menghemat ruang penyimpanan</string>
     <string name="settings_clear_data_type_site_settings">Setelan situs</string>
+    <string name="settings_clear_data_type_downloads">Unduhan</string>
     <string name="settings_clear_data_button">Hapus data</string>
     <string name="settings_clear_data_confirm_title">Hapus data browsing?</string>
     <string name="settings_clear_data_confirm_message">Data yang dipilih akan dihapus dari perangkat ini.</string>
     <string name="settings_clear_data_none">Pilih setidaknya satu jenis data</string>
     <string name="settings_clear_on_exit_title">Hapus data saat keluar</string>
     <string name="settings_clear_on_exit_summary">Dihapus saat Oxide dibuka berikutnya</string>
+    <string name="settings_clear_on_exit_on">Aktif</string>
+    <string name="settings_clear_on_exit_off">Nonaktif</string>
 
     <!-- Settings: advanced -->
     <string name="settings_open_in_app_title">Buka link di aplikasi</string>
@@ -254,4 +287,9 @@
 
     <string name="notification_channel_name">Notifikasi web</string>
     <string name="notification_channel_description">Notifikasi dari situs web</string>
+    <string name="download_notification_channel_name">Unduhan</string>
+    <string name="download_notification_channel_description">Unduhan file</string>
+    <string name="download_notification_size">%1$s / %2$s</string>
+    <string name="download_notification_pause">Jeda</string>
+    <string name="download_notification_cancel">Batal</string>
 </resources>

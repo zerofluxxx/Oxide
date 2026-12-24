@@ -1,10 +1,13 @@
 package com.oxide.browser
 
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.format.DateUtils
+import android.text.format.Formatter
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -19,8 +22,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
 /**
- * Shows either local history or local bookmarks. Tapping an entry returns its
- * URL to the browser; the trash button deletes it from the local store.
+ * Shows local history, bookmarks, or completed downloads. Tapping a history or
+ * bookmark entry returns its URL to the browser; tapping a download opens the
+ * saved file. The trash button removes the entry (and the file for downloads).
  */
 class LibraryActivity : OxideActivity() {
 
@@ -36,6 +40,17 @@ class LibraryActivity : OxideActivity() {
         get() = (application as OxideApplication).history
     private val bookmarks: BookmarkStore
         get() = (application as OxideApplication).bookmarks
+    private val downloads: DownloadStore
+        get() = (application as OxideApplication).downloads
+    private val downloadController: DownloadController
+        get() = (application as OxideApplication).downloadController
+    private val downloadListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed && mode == MODE_DOWNLOADS) {
+                reload()
+            }
+        }
+    }
 
     private data class LibraryRow(
         val title: String,
@@ -57,10 +72,18 @@ class LibraryActivity : OxideActivity() {
         val list = findViewById<RecyclerView>(R.id.library_list)
 
         titleView.setText(
-            if (mode == MODE_BOOKMARKS) R.string.bookmarks_title else R.string.history_title,
+            when (mode) {
+                MODE_BOOKMARKS -> R.string.bookmarks_title
+                MODE_DOWNLOADS -> R.string.downloads
+                else -> R.string.history_title
+            },
         )
         emptyView.setText(
-            if (mode == MODE_BOOKMARKS) R.string.bookmarks_empty else R.string.history_empty,
+            when (mode) {
+                MODE_BOOKMARKS -> R.string.bookmarks_empty
+                MODE_DOWNLOADS -> R.string.downloads_empty
+                else -> R.string.history_empty
+            },
         )
         clearButton.visibility = if (mode == MODE_HISTORY) View.VISIBLE else View.GONE
         if (mode == MODE_HISTORY) {
@@ -84,31 +107,56 @@ class LibraryActivity : OxideActivity() {
         if (::adapter.isInitialized) {
             reload()
         }
+        if (mode == MODE_DOWNLOADS) {
+            downloads.addListener(downloadListener)
+        }
+    }
+
+    override fun onPause() {
+        if (mode == MODE_DOWNLOADS) {
+            downloads.removeListener(downloadListener)
+        }
+        super.onPause()
     }
 
     private fun reload() {
         rows.clear()
-        if (mode == MODE_BOOKMARKS) {
-            for (bookmark in bookmarks.all()) {
-                rows.add(
-                    LibraryRow(
-                        title = bookmark.title.ifBlank { bookmark.url },
-                        url = bookmark.url,
-                        timestamp = bookmark.createdAt,
-                        source = bookmark,
-                    ),
-                )
+        when (mode) {
+            MODE_BOOKMARKS -> {
+                for (bookmark in bookmarks.all()) {
+                    rows.add(
+                        LibraryRow(
+                            title = bookmark.title.ifBlank { bookmark.url },
+                            url = bookmark.url,
+                            timestamp = bookmark.createdAt,
+                            source = bookmark,
+                        ),
+                    )
+                }
             }
-        } else {
-            for (entry in history.all()) {
-                rows.add(
-                    LibraryRow(
-                        title = entry.title.ifBlank { entry.url },
-                        url = entry.url,
-                        timestamp = entry.visitedAt,
-                        source = entry,
-                    ),
-                )
+            MODE_DOWNLOADS -> {
+                for (entry in downloads.all()) {
+                    rows.add(
+                        LibraryRow(
+                            title = entry.name,
+                            url = downloadStatusText(entry),
+                            timestamp = entry.downloadedAt,
+                            source = entry,
+                        ),
+                    )
+                }
+            }
+            else -> {
+                for (entry in history.all()) {
+                    rows.add(
+                        LibraryRow(
+                            title = entry.title.ifBlank { entry.url },
+                            url = entry.url,
+                            timestamp = entry.visitedAt,
+                            source = entry,
+                        ),
+                    )
+                }
             }
         }
         adapter.notifyDataSetChanged()
@@ -119,8 +167,61 @@ class LibraryActivity : OxideActivity() {
         when (val source = row.source) {
             is BookmarkEntry -> bookmarks.remove(source)
             is HistoryEntry -> history.remove(source)
+            is DownloadEntry -> downloadController.delete(source)
         }
         reload()
+    }
+
+    private fun downloadStatusText(entry: DownloadEntry): String = when (entry.status) {
+        DownloadStatus.RUNNING -> if (entry.size > 0L) {
+            val percent = ((entry.downloaded * 100) / entry.size).toInt().coerceIn(0, 100)
+            getString(
+                R.string.download_progress_size,
+                Formatter.formatShortFileSize(this, entry.downloaded),
+                Formatter.formatShortFileSize(this, entry.size),
+                percent,
+            )
+        } else {
+            getString(
+                R.string.download_progress_unknown_bytes,
+                Formatter.formatShortFileSize(this, entry.downloaded),
+            )
+        }
+        DownloadStatus.PAUSED -> when {
+            entry.downloaded <= 0L -> getString(R.string.download_paused)
+            entry.size > 0L -> {
+                val percent = ((entry.downloaded * 100) / entry.size).toInt().coerceIn(0, 100)
+                getString(
+                    R.string.download_paused_size,
+                    Formatter.formatShortFileSize(this, entry.downloaded),
+                    Formatter.formatShortFileSize(this, entry.size),
+                    percent,
+                )
+            }
+            else -> getString(
+                R.string.download_paused_unknown_bytes,
+                Formatter.formatShortFileSize(this, entry.downloaded),
+            )
+        }
+        DownloadStatus.COMPLETED -> getString(
+            R.string.download_completed_with_size,
+            Formatter.formatShortFileSize(this, entry.size),
+        )
+        DownloadStatus.FAILED -> getString(R.string.download_failed)
+    }
+
+    private fun openDownload(entry: DownloadEntry) {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(Uri.parse(entry.uri), entry.mimeType.ifBlank { "*/*" })
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.download_open_failed, Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(this, R.string.download_open_failed, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun confirmClearHistory() {
@@ -177,6 +278,7 @@ class LibraryActivity : OxideActivity() {
         private val title: TextView = itemView.findViewById(R.id.library_item_title)
         private val url: TextView = itemView.findViewById(R.id.library_item_url)
         private val time: TextView = itemView.findViewById(R.id.library_item_time)
+        private val actionButton: ImageButton = itemView.findViewById(R.id.library_item_action)
         private val deleteButton: ImageButton = itemView.findViewById(R.id.library_item_delete)
 
         fun bind(row: LibraryRow) {
@@ -188,16 +290,63 @@ class LibraryActivity : OxideActivity() {
                 DateUtils.MINUTE_IN_MILLIS,
             )
             time.text = relative
-            FaviconLoader.load(favicon, row.url, false, R.drawable.ic_globe)
-            deleteButton.contentDescription = itemView.context.getString(
-                if (mode == MODE_BOOKMARKS) {
-                    R.string.action_delete_bookmark
+            if (mode == MODE_DOWNLOADS) {
+                val entry = row.source as? DownloadEntry
+                val running = entry?.status == DownloadStatus.RUNNING
+                val canResume = entry?.canResume == true
+                favicon.setImageResource(R.drawable.ic_download)
+                if (entry != null && (running || canResume)) {
+                    actionButton.visibility = View.VISIBLE
+                    actionButton.setImageResource(
+                        if (running) R.drawable.ic_stop else R.drawable.ic_resume,
+                    )
+                    actionButton.contentDescription = itemView.context.getString(
+                        if (running) {
+                            R.string.action_pause_download
+                        } else {
+                            R.string.action_resume_download
+                        },
+                    )
+                    actionButton.setOnClickListener {
+                        if (running) {
+                            downloadController.pause(entry.id)
+                        } else {
+                            downloadController.resume(entry.id)
+                        }
+                    }
                 } else {
-                    R.string.action_delete_history_entry
-                },
-            )
-            itemView.setOnClickListener { openUrl(row.url) }
-            deleteButton.setOnClickListener { delete(row) }
+                    actionButton.visibility = View.GONE
+                    actionButton.setOnClickListener(null)
+                }
+                deleteButton.setImageResource(R.drawable.ic_delete)
+                deleteButton.contentDescription = itemView.context.getString(
+                    R.string.action_delete_download,
+                )
+                itemView.setOnClickListener {
+                    if (entry != null && entry.status == DownloadStatus.COMPLETED) {
+                        openDownload(entry)
+                    }
+                }
+                deleteButton.setOnClickListener {
+                    if (entry != null) {
+                        delete(row)
+                    }
+                }
+            } else {
+                actionButton.visibility = View.GONE
+                actionButton.setOnClickListener(null)
+                FaviconLoader.load(favicon, row.url, false, R.drawable.ic_globe)
+                deleteButton.setImageResource(R.drawable.ic_delete)
+                deleteButton.contentDescription = itemView.context.getString(
+                    if (mode == MODE_BOOKMARKS) {
+                        R.string.action_delete_bookmark
+                    } else {
+                        R.string.action_delete_history_entry
+                    },
+                )
+                itemView.setOnClickListener { openUrl(row.url) }
+                deleteButton.setOnClickListener { delete(row) }
+            }
         }
     }
 
@@ -206,5 +355,6 @@ class LibraryActivity : OxideActivity() {
         const val EXTRA_URL = "url"
         const val MODE_HISTORY = "history"
         const val MODE_BOOKMARKS = "bookmarks"
+        const val MODE_DOWNLOADS = "downloads"
     }
 }

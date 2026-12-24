@@ -14,9 +14,8 @@ import java.util.Locale
  */
 object GeckoConfig {
 
-    // GeckoRuntimeSettings.TRR_MODE_OFF / TRR_MODE_FIRST (verified constants).
+    // GeckoRuntimeSettings.TRR_MODE_OFF; the active mode comes from DohProtection.
     private const val TRR_MODE_OFF = 0
-    private const val TRR_MODE_FIRST = 2
 
     /** Uses the BCP 47 tag GeckoView expects, e.g. "id-ID" for Indonesian. */
     fun localeTag(language: AppLanguage): String =
@@ -51,12 +50,13 @@ object GeckoConfig {
     ) {
         val uri = settings.dohProvider.resolveUri(settings.dohCustomUri) ?: return
         builder.trustedRecursiveResolverUri(uri)
-        builder.trustedRecursiveResolverMode(TRR_MODE_FIRST)
+        builder.trustedRecursiveResolverMode(settings.dohProtection.trrMode)
     }
 
     private fun applyDohToRuntime(runtime: GeckoRuntime, settings: SettingsStore) {
+        val mode = settings.dohProtection.trrMode
         val uri = settings.dohProvider.resolveUri(settings.dohCustomUri)
-        if (uri == null) {
+        if (mode == TRR_MODE_OFF || uri == null) {
             runtime.settings.setTrustedRecursiveResolverMode(TRR_MODE_OFF)
             return
         }
@@ -64,7 +64,7 @@ object GeckoConfig {
         // change can never point DoH at an empty URI.
         runtime.settings.setTrustedRecursiveResolverUri(uri)
         runtime.settings.setDefaultRecursiveResolverUri(uri)
-        runtime.settings.setTrustedRecursiveResolverMode(TRR_MODE_FIRST)
+        runtime.settings.setTrustedRecursiveResolverMode(mode)
     }
 
     private fun applyTrackingProtectionToBuilder(

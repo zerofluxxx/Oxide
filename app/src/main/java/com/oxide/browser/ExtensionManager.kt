@@ -57,6 +57,8 @@ class ExtensionManager(private val app: OxideApplication) {
     private val extensions = ArrayList<WebExtension>()
     private val actions = HashMap<String, WebExtension.Action>()
     private var activeTabSession: GeckoSession? = null
+    private var pendingInstall: ((Throwable?) -> Unit)? = null
+    private var installingExtensionId: String? = null
 
     var promptHost: PromptHost? = null
         private set
@@ -89,9 +91,19 @@ class ExtensionManager(private val app: OxideApplication) {
         ): GeckoResult<WebExtension.PermissionPromptResponse> {
             val result = GeckoResult<WebExtension.PermissionPromptResponse>(mainHandler)
             mainHandler.post {
+                if (installing) {
+                    installingExtensionId = extension.id
+                }
+                var completed = false
+                val complete: (WebExtension.PermissionPromptResponse) -> Unit = { response ->
+                    if (!completed) {
+                        completed = true
+                        result.complete(response)
+                    }
+                }
                 val host = promptHost
                 if (host == null) {
-                    result.complete(WebExtension.PermissionPromptResponse(false, false, false))
+                    complete(WebExtension.PermissionPromptResponse(false, false, false))
                     return@post
                 }
                 try {
@@ -102,7 +114,7 @@ class ExtensionManager(private val app: OxideApplication) {
                         origins,
                         dataCollectionPermissions,
                     ) { granted, dataGranted ->
-                        result.complete(
+                        complete(
                             WebExtension.PermissionPromptResponse(
                                 granted,
                                 ExtensionDefaults.ALLOW_IN_PRIVATE_BROWSING,
@@ -111,7 +123,7 @@ class ExtensionManager(private val app: OxideApplication) {
                         )
                     }
                 } catch (_: Exception) {
-                    result.complete(WebExtension.PermissionPromptResponse(false, false, false))
+                    complete(WebExtension.PermissionPromptResponse(false, false, false))
                 }
             }
             return result
@@ -153,9 +165,16 @@ class ExtensionManager(private val app: OxideApplication) {
     ): GeckoResult<AllowOrDeny> {
         val result = GeckoResult<AllowOrDeny>(mainHandler)
         mainHandler.post {
+            var completed = false
+            val complete: (AllowOrDeny) -> Unit = { answer ->
+                if (!completed) {
+                    completed = true
+                    result.complete(answer)
+                }
+            }
             val host = promptHost
             if (host == null) {
-                result.complete(AllowOrDeny.DENY)
+                complete(AllowOrDeny.DENY)
                 return@post
             }
             try {
@@ -166,10 +185,10 @@ class ExtensionManager(private val app: OxideApplication) {
                     origins,
                     dataCollectionPermissions,
                 ) { granted, _ ->
-                    result.complete(if (granted) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
+                    complete(if (granted) AllowOrDeny.ALLOW else AllowOrDeny.DENY)
                 }
             } catch (_: Exception) {
-                result.complete(AllowOrDeny.DENY)
+                complete(AllowOrDeny.DENY)
             }
         }
         return result
@@ -184,6 +203,9 @@ class ExtensionManager(private val app: OxideApplication) {
 
         override fun onUninstalled(extension: WebExtension) {
             actions.remove(extension.id)
+            if (extensions.removeAll { it.id == extension.id }) {
+                notifyObservers()
+            }
             refresh()
         }
 
@@ -192,7 +214,23 @@ class ExtensionManager(private val app: OxideApplication) {
         override fun onInstallationFailed(
             extension: WebExtension?,
             installException: WebExtension.InstallException,
-        ) = refresh()
+        ) {
+            val pendingId = installingExtensionId
+            val relatesToPendingInstall = installing &&
+                if (pendingId != null) {
+                    extension == null || extension.id == pendingId
+                } else {
+                    extension == null
+                }
+            if (relatesToPendingInstall) {
+                // The addon manager delegate can report the failure before the
+                // install() result errors; finish once and let the result
+                // callback become a no-op.
+                finishInstall(installException)
+            } else {
+                refresh()
+            }
+        }
 
         override fun onReady(extension: WebExtension) = refresh()
     }
@@ -313,7 +351,14 @@ class ExtensionManager(private val app: OxideApplication) {
                     applyExtensions(list)
                 }
             },
-            { },
+            {
+                // Do not leave the extensions page on an endless spinner if the
+                // very first listing fails.
+                if (generation == refreshGeneration && !loaded) {
+                    loaded = true
+                    notifyObservers()
+                }
+            },
         )
     }
 
@@ -377,6 +422,7 @@ class ExtensionManager(private val app: OxideApplication) {
 
     fun install(uri: String, onFinished: (Throwable?) -> Unit = {}) {
         if (installing) {
+            onFinished(IllegalStateException("Extension installation already in progress"))
             return
         }
         val controller = controller
@@ -385,12 +431,14 @@ class ExtensionManager(private val app: OxideApplication) {
             return
         }
         installing = true
+        pendingInstall = onFinished
+        installingExtensionId = null
         notifyObservers()
         try {
             controller.install(uri, WebExtensionController.INSTALLATION_METHOD_MANAGER).accept(
                 { extension ->
                     if (extension == null) {
-                        finishInstall(onFinished, null)
+                        finishInstall(null)
                         return@accept
                     }
                     upsert(extension)
@@ -408,29 +456,22 @@ class ExtensionManager(private val app: OxideApplication) {
                                     upsert(updated)
                                     register(updated)
                                 }
-                                finishInstall(onFinished, null)
+                                finishInstall(null)
                             },
-                            { finishInstall(onFinished, null) },
+                            { finishInstall(null) },
                         )
                     } catch (_: Exception) {
-                        finishInstall(onFinished, null)
+                        finishInstall(null)
                     }
                 },
-                { error ->
-                    installing = false
-                    refresh()
-                    notifyObservers()
-                    onFinished(error)
-                },
+                { error -> finishInstall(error) },
             )
         } catch (error: Exception) {
-            installing = false
-            notifyObservers()
-            onFinished(error)
+            finishInstall(error)
         }
     }
 
-    private fun upsert(extension: WebExtension) {
+    private fun replaceLocal(extension: WebExtension) {
         val index = extensions.indexOfFirst { it.id == extension.id }
         if (index >= 0) {
             extensions[index] = extension
@@ -438,17 +479,24 @@ class ExtensionManager(private val app: OxideApplication) {
             extensions.add(extension)
         }
         loaded = true
+    }
+
+    private fun upsert(extension: WebExtension) {
+        replaceLocal(extension)
         notifyObservers()
     }
 
-    private fun finishInstall(
-        onFinished: (Throwable?) -> Unit,
-        error: Throwable?,
-    ) {
+    private fun finishInstall(error: Throwable?) {
+        if (!installing) {
+            return
+        }
         installing = false
+        installingExtensionId = null
+        val callback = pendingInstall
+        pendingInstall = null
         refresh()
         notifyObservers()
-        onFinished(error)
+        callback?.invoke(error)
     }
 
     fun setEnabled(
@@ -461,14 +509,21 @@ class ExtensionManager(private val app: OxideApplication) {
             onFinished(IllegalStateException("Extensions are not available"))
             return
         }
-        val operation = if (enabled) {
-            controller.enable(extension, WebExtensionController.EnableSource.USER)
-        } else {
-            controller.disable(extension, WebExtensionController.EnableSource.USER)
+        val operation = try {
+            if (enabled) {
+                controller.enable(extension, WebExtensionController.EnableSource.USER)
+            } else {
+                controller.disable(extension, WebExtensionController.EnableSource.USER)
+            }
+        } catch (error: Exception) {
+            refresh()
+            onFinished(error)
+            return
         }
         operation.accept(
             { updated ->
                 if (updated != null) {
+                    replaceLocal(updated)
                     register(updated)
                 }
                 refresh()
@@ -491,9 +546,17 @@ class ExtensionManager(private val app: OxideApplication) {
             onFinished(IllegalStateException("Extensions are not available"))
             return
         }
-        controller.setAllowedInPrivateBrowsing(extension, allowed).accept(
+        val operation = try {
+            controller.setAllowedInPrivateBrowsing(extension, allowed)
+        } catch (error: Exception) {
+            refresh()
+            onFinished(error)
+            return
+        }
+        operation.accept(
             { updated ->
                 if (updated != null) {
+                    replaceLocal(updated)
                     register(updated)
                 }
                 refresh()
@@ -512,7 +575,14 @@ class ExtensionManager(private val app: OxideApplication) {
             onFinished(IllegalStateException("Extensions are not available"))
             return
         }
-        controller.uninstall(extension).accept(
+        val operation = try {
+            controller.uninstall(extension)
+        } catch (error: Exception) {
+            refresh()
+            onFinished(error)
+            return
+        }
+        operation.accept(
             { _ ->
                 actions.remove(extension.id)
                 extensions.removeAll { it.id == extension.id }
@@ -533,9 +603,17 @@ class ExtensionManager(private val app: OxideApplication) {
             onFinished(IllegalStateException("Extensions are not available"))
             return
         }
-        controller.update(extension).accept(
+        val operation = try {
+            controller.update(extension)
+        } catch (error: Exception) {
+            refresh()
+            onFinished(error)
+            return
+        }
+        operation.accept(
             { updated ->
                 if (updated != null) {
+                    replaceLocal(updated)
                     register(updated)
                 }
                 refresh()

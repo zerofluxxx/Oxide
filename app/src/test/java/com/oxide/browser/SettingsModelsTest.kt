@@ -1,6 +1,7 @@
 package com.oxide.browser
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.Locale
@@ -98,10 +99,22 @@ class SettingsModelsTest {
     }
 
     @Test
+    fun dohProtectionMapsToTrrModes() {
+        assertEquals(DohProtection.OFF, DohProtection.fromId(null))
+        assertEquals(DohProtection.OFF, DohProtection.fromId("nonsense"))
+        assertEquals(0, DohProtection.OFF.trrMode)
+        assertEquals(2, DohProtection.DEFAULT.trrMode)
+        assertEquals(2, DohProtection.INCREASED.trrMode)
+        assertEquals(3, DohProtection.MAX.trrMode)
+        assertEquals(DohProtection.MAX, DohProtection.fromId("max"))
+        assertEquals(DohProtection.INCREASED, DohProtection.fromId("increased"))
+    }
+
+    @Test
     fun dohProvidersResolveCanonicalUris() {
-        assertEquals(DohProvider.OFF, DohProvider.DEFAULT)
-        assertEquals(DohProvider.OFF, DohProvider.fromId(null))
-        assertNull(DohProvider.OFF.resolveUri("https://example.com/dns-query"))
+        assertEquals(DohProvider.CLOUDFLARE, DohProvider.DEFAULT)
+        assertEquals(DohProvider.CLOUDFLARE, DohProvider.fromId(null))
+        assertEquals(DohProvider.CLOUDFLARE, DohProvider.fromId("off"))
         assertEquals(
             "https://mozilla.cloudflare-dns.com/dns-query",
             DohProvider.CLOUDFLARE.resolveUri(null),
@@ -157,20 +170,34 @@ class SettingsModelsTest {
         assertEquals(2L or 4L, ClearDataType.CACHE.geckoFlags)
         assertEquals(192L, ClearDataType.SITE_SETTINGS.geckoFlags)
         assertEquals(0L, ClearDataType.HISTORY.geckoFlags)
+        assertEquals(0L, ClearDataType.OPEN_TABS.geckoFlags)
+        assertEquals(0L, ClearDataType.DOWNLOADS.geckoFlags)
 
         val types = setOf(ClearDataType.COOKIES, ClearDataType.CACHE)
         assertEquals(1L or 16L or 2L or 4L, ClearDataSelection.geckoFlags(types))
         assertEquals(0L, ClearDataSelection.geckoFlags(emptySet()))
+        assertEquals(
+            0L,
+            ClearDataSelection.geckoFlags(
+                setOf(ClearDataType.OPEN_TABS, ClearDataType.DOWNLOADS),
+            ),
+        )
         assertEquals(false, ClearDataSelection.clearsHistory(types))
         assertEquals(true, ClearDataSelection.clearsHistory(setOf(ClearDataType.HISTORY)))
     }
 
     @Test
     fun clearDataTypeSelectionFallsBackToAll() {
-        assertEquals(ClearDataType.ALL, ClearDataType.fromIds(null))
+        assertEquals(ClearDataType.DEFAULT, ClearDataType.fromIds(null))
+        assertFalse(ClearDataType.OPEN_TABS in ClearDataType.DEFAULT)
+        assertFalse(ClearDataType.DOWNLOADS in ClearDataType.DEFAULT)
         assertEquals(
             setOf(ClearDataType.HISTORY, ClearDataType.CACHE),
             ClearDataType.fromIds(setOf("history", "cache")),
+        )
+        assertEquals(
+            setOf(ClearDataType.OPEN_TABS, ClearDataType.DOWNLOADS),
+            ClearDataType.fromIds(setOf("open_tabs", "downloads")),
         )
         assertEquals(emptySet<ClearDataType>(), ClearDataType.fromIds(emptySet()))
         assertEquals(

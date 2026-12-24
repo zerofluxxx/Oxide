@@ -27,6 +27,9 @@ object BrowsingDataCleaner {
             if (clearHistory) {
                 app.history.clear()
             }
+            if (ClearDataType.DOWNLOADS in types) {
+                app.downloads.clear()
+            }
             if (clearThumbnails) {
                 ThumbnailStore.deleteAll(context.cacheDir)
             }
