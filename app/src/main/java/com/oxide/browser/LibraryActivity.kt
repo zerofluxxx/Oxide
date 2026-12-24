@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.LayoutInflater
@@ -99,6 +100,13 @@ class LibraryActivity : OxideActivity() {
             applyEdgeToEdgeInsets(root)
         }
         reload()
+        val pendingInstall = intent.getStringExtra(EXTRA_INSTALL_URI)
+        if (!pendingInstall.isNullOrEmpty()) {
+            intent.removeExtra(EXTRA_INSTALL_URI)
+            if (mode == MODE_DOWNLOADS) {
+                window.decorView.post { installApk(Uri.parse(pendingInstall)) }
+            }
+        }
     }
 
     override fun onResume() {
@@ -210,16 +218,61 @@ class LibraryActivity : OxideActivity() {
     }
 
     private fun openDownload(entry: DownloadEntry) {
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(Uri.parse(entry.uri), entry.mimeType.ifBlank { "*/*" })
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (entry.uri.isBlank()) {
+            Toast.makeText(this, R.string.download_open_failed, Toast.LENGTH_SHORT).show()
+            return
         }
+        val uri = Uri.parse(entry.uri)
+        if (isApkDownload(entry.name, entry.mimeType)) {
+            installApk(uri)
+            return
+        }
+        val intent = downloadChooserIntent(
+            uri,
+            entry.name,
+            entry.mimeType,
+            getString(R.string.download_open_with),
+        )
         try {
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.download_open_failed, Toast.LENGTH_SHORT).show()
         } catch (_: SecurityException) {
             Toast.makeText(this, R.string.download_open_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun installApk(uri: Uri) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            OxideDialog(this)
+                .setTitle(R.string.download_install_permission_title)
+                .setMessage(R.string.download_install_permission_message)
+                .setNegativeButton(android.R.string.cancel)
+                .setPositiveButton(R.string.download_install_permission_open) {
+                    openInstallPermissionSettings()
+                }
+                .show()
+            return
+        }
+        ApkInstaller.install(this, uri)
+    }
+
+    private fun openInstallPermissionSettings() {
+        val packageUri = Uri.parse("package:$packageName")
+        try {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+            )
+        } catch (_: ActivityNotFoundException) {
+            runCatching {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    },
+                )
+            }
         }
     }
 
@@ -293,7 +346,13 @@ class LibraryActivity : OxideActivity() {
                 val entry = row.source as? DownloadEntry
                 val running = entry?.status == DownloadStatus.RUNNING
                 val canResume = entry?.canResume == true
-                favicon.setImageResource(R.drawable.ic_download)
+                if (entry != null) {
+                    favicon.setImageDrawable(
+                        DownloadFileIcons.drawable(entry.name, entry.mimeType),
+                    )
+                } else {
+                    favicon.setImageResource(R.drawable.ic_download)
+                }
                 if (entry != null && (running || canResume)) {
                     actionButton.visibility = View.VISIBLE
                     actionButton.setImageResource(
@@ -352,6 +411,7 @@ class LibraryActivity : OxideActivity() {
     companion object {
         const val EXTRA_MODE = "mode"
         const val EXTRA_URL = "url"
+        const val EXTRA_INSTALL_URI = "install_uri"
         const val MODE_HISTORY = "history"
         const val MODE_BOOKMARKS = "bookmarks"
         const val MODE_DOWNLOADS = "downloads"

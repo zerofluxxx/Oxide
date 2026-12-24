@@ -5,13 +5,17 @@ package com.oxide.browser
  * speculative/background connections. Applied to the user branch so they
  * override GeckoView defaults.
  *
+ * Telemetry prefs are generated from the resolved GeckoView AAR at build time,
+ * so new GeckoView versions are stripped automatically on update.
  * Kept free of Android and GeckoView types so unit tests can check it.
  */
 object PrivacyHardening {
 
-    val booleanPrefs: Map<String, Boolean> = mapOf(
+    val booleanPrefs: Map<String, Boolean> = GeneratedPrivacyPrefs.booleanPrefs + mapOf(
         // Telemetry, studies and crash reporting.
         "toolkit.telemetry.enabled" to false,
+        "toolkit.telemetry.coverage.opt-out" to true,
+        "toolkit.coverage.opt-out" to true,
         "toolkit.telemetry.unified" to false,
         "toolkit.telemetry.archive.enabled" to false,
         "datareporting.healthreport.uploadEnabled" to false,

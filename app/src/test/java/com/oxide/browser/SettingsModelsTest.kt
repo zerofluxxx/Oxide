@@ -3,6 +3,7 @@ package com.oxide.browser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
@@ -111,6 +112,14 @@ class SettingsModelsTest {
         assertEquals(false, booleans["network.predictor.enabled"])
         assertEquals(true, booleans["network.dns.disablePrefetch"])
         assertEquals(0, PrivacyHardening.intPrefs["network.http.speculative-parallel-limit"])
+    }
+
+    @Test
+    fun generatedPrivacyPrefsAreMerged() {
+        assertTrue(GeneratedPrivacyPrefs.booleanPrefs.isNotEmpty())
+        for ((key, value) in GeneratedPrivacyPrefs.booleanPrefs) {
+            assertEquals(key, value, PrivacyHardening.booleanPrefs[key])
+        }
     }
 
     @Test

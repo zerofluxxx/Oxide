@@ -87,8 +87,12 @@
     <string name="download_complete">Unduhan selesai</string>
     <string name="download_started">Unduhan dimulai</string>
     <string name="download_open">Buka</string>
+    <string name="download_open_with">Buka dengan</string>
     <string name="download_failed">Unduhan gagal</string>
     <string name="download_open_failed">Tidak ada aplikasi untuk membuka file ini</string>
+    <string name="download_install_permission_title">Izinkan instalasi aplikasi?</string>
+    <string name="download_install_permission_message">Izinkan Oxide memasang aplikasi dari sumber tidak dikenal, lalu ketuk APK lagi.</string>
+    <string name="download_install_permission_open">Buka setelan</string>
     <string name="action_delete_history_entry">Hapus dari history</string>
     <string name="action_delete_bookmark">Hapus bookmark</string>
     <string name="download_progress_size">Mengunduh… %1$s / %2$s (%3$d%%)</string>
@@ -227,9 +231,7 @@
 
     <!-- Extensions -->
     <string name="extensions_title">Ekstensi</string>
-    <string name="extensions_empty">Belum ada ekstensi terpasang</string>
     <string name="extensions_section_installed">Terpasang</string>
-    <string name="extensions_section_install">Tersedia</string>
     <string name="extensions_section_store">Toko</string>
     <string name="extensions_store_title">Toko ekstensi</string>
     <string name="extensions_store_browse">Jelajahi add-on</string>
@@ -246,7 +248,6 @@
     <string name="extensions_store_detail_information">Informasi</string>
     <string name="extensions_store_detail_unknown">Tidak diketahui</string>
     <string name="extensions_store_detail_close">Tutup</string>
-    <string name="extensions_install_ublock">uBlock Origin</string>
     <string name="extensions_install_ublock_summary">Pemblokir konten dari addons.mozilla.org</string>
     <string name="extensions_install">Pasang</string>
     <string name="extensions_installing">Memasang…</string>

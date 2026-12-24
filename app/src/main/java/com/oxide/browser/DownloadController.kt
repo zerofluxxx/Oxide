@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -37,6 +38,29 @@ data class DownloadInfo(
     val url: String = "",
     val referrer: String = "",
 )
+
+/** Builds the ACTION_VIEW intent with read access to the published download URI. */
+fun downloadOpenIntent(uri: Uri, fileName: String, mimeType: String): Intent =
+    Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mimeType.ifBlank { "*/*" })
+        clipData = ClipData.newRawUri(fileName, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+/** Always shows the system "Open with" chooser instead of silently picking a default app. */
+fun downloadChooserIntent(uri: Uri, fileName: String, mimeType: String, title: String): Intent {
+    val target = downloadOpenIntent(uri, fileName, mimeType)
+    return Intent.createChooser(target, title).apply {
+        clipData = target.clipData
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+}
+
+private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
+
+fun isApkDownload(fileName: String, mimeType: String): Boolean =
+    fileName.substringAfterLast('.', "").equals("apk", ignoreCase = true) ||
+        mimeType.substringBefore(';').trim().equals(APK_MIME_TYPE, ignoreCase = true)
 
 /** Extracts the filename, MIME type and size from a GeckoView download response. */
 fun downloadInfoFrom(response: WebResponse, referrer: String = ""): DownloadInfo {
@@ -759,7 +783,7 @@ class DownloadController(
     }
 
     private fun notifyComplete(notificationId: Int, name: String, uri: Uri, mimeType: String) {
-        val open = fileIntent(uri, mimeType, notificationId)
+        val open = fileIntent(uri, name, mimeType, notificationId)
         val builder = baseBuilder(name)
             .setContentText(appContext.getString(R.string.download_complete))
             .setOngoing(false)
@@ -771,10 +795,21 @@ class DownloadController(
     }
 
     /** Tapping a finished download opens the file, as Chrome and Firefox do. */
-    private fun fileIntent(uri: Uri, mimeType: String, requestCode: Int): PendingIntent {
-        val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, mimeType.ifBlank { "*/*" })
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    private fun fileIntent(uri: Uri, name: String, mimeType: String, requestCode: Int): PendingIntent {
+        val intent = if (isApkDownload(name, mimeType)) {
+            Intent(appContext, LibraryActivity::class.java)
+                .putExtra(LibraryActivity.EXTRA_MODE, LibraryActivity.MODE_DOWNLOADS)
+                .putExtra(LibraryActivity.EXTRA_INSTALL_URI, uri.toString())
+        } else {
+            downloadChooserIntent(
+                uri,
+                name,
+                mimeType,
+                appContext.getString(R.string.download_open_with),
+            )
+        }.apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
         return PendingIntent.getActivity(
             appContext,
             requestCode,

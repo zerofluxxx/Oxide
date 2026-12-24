@@ -87,8 +87,12 @@
     <string name="download_complete">Download complete</string>
     <string name="download_started">Download started</string>
     <string name="download_open">Open</string>
+    <string name="download_open_with">Open with</string>
     <string name="download_failed">Download failed</string>
     <string name="download_open_failed">No app can open this file</string>
+    <string name="download_install_permission_title">Allow app installs?</string>
+    <string name="download_install_permission_message">Allow Oxide to install unknown apps, then tap the APK again.</string>
+    <string name="download_install_permission_open">Open settings</string>
     <string name="action_delete_history_entry">Remove from history</string>
     <string name="action_delete_bookmark">Remove bookmark</string>
     <string name="download_progress_size">Downloading… %1$s / %2$s (%3$d%%)</string>
@@ -227,9 +231,7 @@
 
     <!-- Extensions -->
     <string name="extensions_title">Extensions</string>
-    <string name="extensions_empty">No extensions installed</string>
     <string name="extensions_section_installed">Installed</string>
-    <string name="extensions_section_install">Available</string>
     <string name="extensions_section_store">Store</string>
     <string name="extensions_store_title">Extension store</string>
     <string name="extensions_store_browse">Browse add-ons</string>
@@ -246,7 +248,6 @@
     <string name="extensions_store_detail_information">Information</string>
     <string name="extensions_store_detail_unknown">Unknown</string>
     <string name="extensions_store_detail_close">Close</string>
-    <string name="extensions_install_ublock">uBlock Origin</string>
     <string name="extensions_install_ublock_summary">Content blocker from addons.mozilla.org</string>
     <string name="extensions_install">Install</string>
     <string name="extensions_installing">Installing…</string>

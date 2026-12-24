@@ -61,7 +61,6 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
     private lateinit var content: LinearLayout
     private lateinit var loading: ProgressBar
 
-    private var installErrorRes: Int? = null
     private var activePrompt: PromptSession? = null
     private var popupDialog: Dialog? = null
     private var popupSession: GeckoSession? = null
@@ -178,10 +177,8 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             .filter { !it.isBuiltIn }
             .sortedBy { (it.metaData.name ?: it.id).lowercase() }
 
-        content.addView(sectionHeader(R.string.extensions_section_installed))
-        if (extensions.isEmpty()) {
-            content.addView(emptyState())
-        } else {
+        if (extensions.isNotEmpty()) {
+            content.addView(sectionHeader(R.string.extensions_section_installed))
             for (extension in extensions) {
                 content.addView(buildExtensionCard(extension))
             }
@@ -189,11 +186,6 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
 
         content.addView(sectionHeader(R.string.extensions_section_store))
         content.addView(buildStoreEntryCard())
-
-        if (extensions.none { it.id == ExtensionDefaults.UBLOCK_ORIGIN_ID }) {
-            content.addView(sectionHeader(R.string.extensions_section_install))
-            content.addView(buildUblockCard())
-        }
 
         if (scrollY > 0) {
             scroll.post { scroll.scrollTo(0, scrollY) }
@@ -817,108 +809,6 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         return card
     }
 
-    private fun buildUblockCard(): View {
-        val card = card()
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.setPadding(dp(16), dp(12), dp(16), dp(12))
-
-        val icon = ImageView(this)
-        icon.setImageResource(R.drawable.ic_extension)
-        icon.imageTintList = ColorStateList.valueOf(color(R.color.accent))
-        icon.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        icon.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-        row.addView(icon)
-
-        val column = LinearLayout(this)
-        column.orientation = LinearLayout.VERTICAL
-        column.layoutParams = LinearLayout.LayoutParams(
-            0,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            1f,
-        ).apply {
-            marginStart = dp(14)
-        }
-
-        val name = TextView(this)
-        name.setText(R.string.extensions_install_ublock)
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        name.typeface = android.graphics.Typeface.DEFAULT_BOLD
-        name.setTextColor(color(R.color.text_primary))
-        column.addView(name)
-
-        val summary = TextView(this)
-        summary.setText(R.string.extensions_install_ublock_summary)
-        summary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        summary.setTextColor(color(R.color.text_secondary))
-        summary.setPadding(0, dp(2), 0, 0)
-        column.addView(summary)
-        row.addView(column)
-
-        if (manager.installing) {
-            val progress = ProgressBar(this)
-            progress.isIndeterminate = true
-            progress.layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
-                marginEnd = dp(8)
-            }
-            row.addView(progress)
-        }
-
-        val install = actionButton(
-            if (manager.installing) R.string.extensions_installing else R.string.extensions_install,
-            destructive = false,
-        ) {
-            startUblockInstall()
-        }
-        install.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        )
-        install.isEnabled = !manager.installing
-        install.alpha = if (manager.installing) 0.5f else 1f
-        row.addView(install)
-        card.addView(row)
-
-        val errorRes = installErrorRes
-        if (errorRes != null) {
-            card.addView(divider())
-            val error = TextView(this)
-            error.setText(errorRes)
-            error.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            error.setTextColor(color(R.color.danger))
-            error.setPadding(dp(16), dp(10), dp(16), dp(12))
-            card.addView(error)
-        }
-        return card
-    }
-
-    private fun startUblockInstall() {
-        if (manager.installing) {
-            return
-        }
-        installErrorRes = null
-        render()
-        manager.install(ExtensionDefaults.UBLOCK_ORIGIN_URL) { error ->
-            if (isFinishing || isDestroyed) {
-                return@install
-            }
-            if (error == null) {
-                installErrorRes = null
-                Toast.makeText(
-                    this,
-                    R.string.extensions_install_success,
-                    Toast.LENGTH_SHORT,
-                ).show()
-            } else if (ExtensionErrors.isUserCanceled(error)) {
-                installErrorRes = null
-            } else {
-                installErrorRes = ExtensionErrors.messageRes(error)
-            }
-            render()
-        }
-    }
-
     private fun confirmRemove(extension: WebExtension) {
         val name = extension.metaData.name ?: extension.id
         OxideDialog(this)
@@ -1249,16 +1139,6 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         val first = content.childCount == 0
         header.setPadding(dp(32), if (first) dp(14) else dp(24), dp(16), dp(8))
         return header
-    }
-
-    private fun emptyState(): TextView {
-        val empty = TextView(this)
-        empty.setText(R.string.extensions_empty)
-        empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        empty.setTextColor(color(R.color.text_secondary))
-        empty.gravity = Gravity.CENTER
-        empty.setPadding(dp(16), dp(20), dp(16), dp(20))
-        return empty
     }
 
     private fun divider(): View {
