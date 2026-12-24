@@ -36,6 +36,8 @@ class LibraryActivity : OxideActivity() {
     private lateinit var mode: String
     private val rows = ArrayList<LibraryRow>()
 
+    private val settings: SettingsStore
+        get() = (application as OxideApplication).settings
     private val history: HistoryStore
         get() = (application as OxideApplication).history
     private val bookmarks: BookmarkStore
@@ -87,7 +89,7 @@ class LibraryActivity : OxideActivity() {
         )
         clearButton.visibility = if (mode == MODE_HISTORY) View.VISIBLE else View.GONE
         if (mode == MODE_HISTORY) {
-            clearButton.setOnClickListener { confirmClearHistory() }
+            clearButton.setOnClickListener { confirmClearBrowsingData() }
         }
 
         findViewById<View>(R.id.library_back).setOnClickListener { finish() }
@@ -276,15 +278,25 @@ class LibraryActivity : OxideActivity() {
         }
     }
 
-    private fun confirmClearHistory() {
+    private fun confirmClearBrowsingData() {
+        val types = settings.clearDataTypes
+        if (types.isEmpty()) {
+            Toast.makeText(this, R.string.settings_clear_data_none, Toast.LENGTH_SHORT).show()
+            return
+        }
         OxideDialog(this)
-            .setTitle(R.string.clear_history_confirm_title)
-            .setMessage(R.string.clear_history_confirm_message)
+            .setTitle(R.string.settings_clear_data_confirm_title)
+            .setMessage(R.string.settings_clear_data_confirm_message)
             .setNegativeButton(android.R.string.cancel)
             .setPositiveButton(R.string.clear_data_confirm, destructive = true) {
-                history.clear()
-                reload()
-                Toast.makeText(this, R.string.history_cleared, Toast.LENGTH_SHORT).show()
+                BrowsingDataCleaner.clear(this, types) { success ->
+                    Toast.makeText(
+                        this,
+                        if (success) R.string.clear_data_done else R.string.clear_data_failed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    reload()
+                }
             }
             .show()
     }

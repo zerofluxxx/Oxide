@@ -5,6 +5,8 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -77,6 +79,7 @@ private class BrowserTab(
     var canGoBack: Boolean = false
     var canGoForward: Boolean = false
     var loading: Boolean = false
+    val historyTracker = HistoryVisitTracker()
 
     /** Last time this tab was selected; drives the automatic tab-close policy. */
     var lastUsed: Long = System.currentTimeMillis()
@@ -526,7 +529,7 @@ class MainActivity : OxideActivity() {
             } else if (saved.url.isNotEmpty()) {
                 tab.isHome = false
                 ensureSessionOpen(tab)
-                tab.session.loadUri(saved.url)
+                tab.session.loadUri(UrlUtils.stripTrackingParams(saved.url))
             } else {
                 tab.isHome = true
             }
@@ -676,6 +679,7 @@ class MainActivity : OxideActivity() {
         }
 
         // Closing a tab always closes its GeckoSession.
+        revokePermissions(tab)
         tab.session.close()
 
         if (tabs.isEmpty()) {
@@ -695,6 +699,7 @@ class MainActivity : OxideActivity() {
 
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                tab.historyTracker.onPageStart(url)
                 tab.loading = true
                 if (tab === currentTab) {
                     progressBar.visibility = View.VISIBLE
@@ -716,6 +721,11 @@ class MainActivity : OxideActivity() {
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 tab.loading = false
+                if (!tab.isPrivate) {
+                    tab.historyTracker.onPageStop(tab.url, success, tab.title)?.let {
+                        history.record(it.url, it.title)
+                    }
+                }
                 if (tab === currentTab) {
                     progressBar.visibility = View.INVISIBLE
                     refreshBrowserMenuState()
@@ -785,6 +795,7 @@ class MainActivity : OxideActivity() {
                 request: GeckoSession.NavigationDelegate.LoadRequest,
             ): GeckoResult<AllowOrDeny> {
                 if (!ExternalLinks.isExternal(request.uri)) {
+                    tab.historyTracker.onLoadRequest(request.uri, request.isRedirect)
                     return GeckoResult.allow()
                 }
                 // Never launch another app from a redirect or a page-initiated
@@ -809,7 +820,13 @@ class MainActivity : OxideActivity() {
                 }
                 tab.title = title.orEmpty()
                 if (!tab.isPrivate) {
-                    history.updateTitle(tab.url, tab.title)
+                    tab.historyTracker.onTitleChange(tab.url, tab.title)?.let {
+                        history.record(it.url, it.title)
+                    }
+                    val historyTitle = HistoryVisitFilter.historyTitle(tab.url, tab.title)
+                    if (historyTitle.isNotEmpty()) {
+                        history.updateTitle(tab.url, historyTitle)
+                    }
                     bookmarks.updateTitle(tab.url, tab.title)
                     schedulePersist()
                 }
@@ -849,14 +866,8 @@ class MainActivity : OxideActivity() {
                 if (tab.isPrivate) {
                     return GeckoResult.fromValue(false)
                 }
-                val redirectSource = flags and (
-                    GeckoSession.HistoryDelegate.VISIT_REDIRECT_SOURCE or
-                        GeckoSession.HistoryDelegate.VISIT_REDIRECT_SOURCE_PERMANENT
-                    ) != 0
-                val failed = flags and GeckoSession.HistoryDelegate.VISIT_UNRECOVERABLE_ERROR != 0
-                if (!redirectSource && !failed && isWebUrl(url)) {
-                    val title = if (tab.url == url) tab.title else ""
-                    history.record(url, title)
+                tab.historyTracker.onVisited(url, flags)?.let {
+                    history.record(it.url, it.title)
                 }
                 return GeckoResult.fromValue(true)
             }
@@ -2108,13 +2119,28 @@ class MainActivity : OxideActivity() {
         }
     }
 
+    private fun revokePermissions(tab: BrowserTab) {
+        if (!settings.autoRevokePermissions) {
+            return
+        }
+        val host = Uri.parse(tab.url).host ?: return
+        try {
+            runtime.storageController.clearDataFromHost(
+                host,
+                ClearDataType.SITE_SETTINGS.geckoFlags,
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     private fun ensureSessionOpen(tab: BrowserTab) {
         if (!tab.session.isOpen) {
             tab.session.open(runtime)
         }
     }
 
-    private fun loadUri(tab: BrowserTab, uri: String) {
+    private fun loadUri(tab: BrowserTab, rawUri: String) {
+        val uri = UrlUtils.stripTrackingParams(rawUri)
         val wasHome = tab.isHome
         if (wasHome) {
             tab.isHome = false
@@ -2168,6 +2194,7 @@ class MainActivity : OxideActivity() {
         val oldSession = tab.session
         tab.session = createSession(tab.isPrivate)
         attachDelegates(tab)
+        tab.historyTracker.reset()
         tab.isHome = true
         tab.url = ""
         tab.title = ""
@@ -2182,6 +2209,7 @@ class MainActivity : OxideActivity() {
             extensionActiveSession = null
             extensions.setTabActive(oldSession, false)
         }
+        revokePermissions(tab)
         oldSession.close()
         if (tab === currentTab) {
             addressBar.clearFocus()
@@ -2253,12 +2281,12 @@ class MainActivity : OxideActivity() {
                     toggleDesktopSite()
                 }
 
-                override fun onShare() {
-                    shareCurrentPage()
+                override fun onCopyLink() {
+                    copyCurrentPage()
                 }
 
-                override fun onClearBrowsingData() {
-                    confirmClearBrowsingData()
+                override fun onShare() {
+                    shareCurrentPage()
                 }
 
                 override fun onOpenSettings() {
@@ -2334,31 +2362,21 @@ class MainActivity : OxideActivity() {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_SUBJECT, tab.title)
-            putExtra(Intent.EXTRA_TEXT, tab.url)
+            putExtra(Intent.EXTRA_TEXT, UrlUtils.stripTrackingParams(tab.url))
         }
         startActivity(Intent.createChooser(send, getString(R.string.share_via)))
     }
 
-    private fun confirmClearBrowsingData() {
-        OxideDialog(this)
-            .setTitle(R.string.settings_clear_data_confirm_title)
-            .setMessage(R.string.settings_clear_data_confirm_message)
-            .setNegativeButton(android.R.string.cancel)
-            .setPositiveButton(R.string.clear_data_confirm, destructive = true) {
-                clearBrowsingData()
-            }
-            .show()
-    }
-
-    private fun clearBrowsingData() {
-        BrowsingDataCleaner.clear(this, settings.clearDataTypes) { success ->
-            Toast.makeText(
-                this,
-                if (success) R.string.clear_data_done else R.string.clear_data_failed,
-                Toast.LENGTH_SHORT,
-            ).show()
-            refreshBrowserMenuState()
-        }
+    private fun copyCurrentPage() {
+        val tab = currentTab?.takeIf { !it.isHome && it.url.isNotEmpty() } ?: return
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(
+            ClipData.newPlainText(
+                getString(R.string.copy_link),
+                UrlUtils.stripTrackingParams(tab.url),
+            ),
+        )
+        Toast.makeText(this, R.string.link_copied, Toast.LENGTH_SHORT).show()
     }
 
     private fun currentSearchEngine(): SearchEngine = settings.searchEngine

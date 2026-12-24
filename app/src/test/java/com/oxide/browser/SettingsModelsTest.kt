@@ -111,7 +111,11 @@ class SettingsModelsTest {
         assertEquals(false, booleans["network.captive-portal-service.enabled"])
         assertEquals(false, booleans["network.predictor.enabled"])
         assertEquals(true, booleans["network.dns.disablePrefetch"])
+        assertEquals(true, booleans["privacy.partition.network_state"])
         assertEquals(0, PrivacyHardening.intPrefs["network.http.speculative-parallel-limit"])
+        assertEquals(5, PrivacyHardening.intPrefs["network.cookie.cookieBehavior"])
+        assertEquals(5, PrivacyHardening.intPrefs["network.cookie.cookieBehavior.pbmode"])
+        assertEquals(2, PrivacyHardening.intPrefs["network.http.referer.XOriginTrimmingPolicy"])
     }
 
     @Test
@@ -222,9 +226,9 @@ class SettingsModelsTest {
     }
 
     @Test
-    fun sitePermissionPoliciesDefaultToAsk() {
-        assertEquals(SitePermissionPolicy.ASK, SitePermissionPolicy.DEFAULT)
-        assertEquals(SitePermissionPolicy.ASK, SitePermissionPolicy.fromId(null))
+    fun sitePermissionPoliciesDefaultToBlock() {
+        assertEquals(SitePermissionPolicy.BLOCK, SitePermissionPolicy.DEFAULT)
+        assertEquals(SitePermissionPolicy.BLOCK, SitePermissionPolicy.fromId(null))
         assertEquals(SitePermissionPolicy.BLOCK, SitePermissionPolicy.fromId("block"))
         assertEquals(SitePermissionType.LOCATION, SitePermissionType.entries.first())
         assertEquals(4, SitePermissionType.entries.size)

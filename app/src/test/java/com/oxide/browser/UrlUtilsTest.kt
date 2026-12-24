@@ -44,4 +44,19 @@ class UrlUtilsTest {
     fun blankInputStaysBlank() {
         assertEquals("", UrlUtils.toUri("   "))
     }
+
+    @Test
+    fun trackingParamsAreStrippedOnNavigation() {
+        assertEquals(
+            "https://example.com/page?id=7#top",
+            UrlUtils.toUri(
+                "https://example.com/page?utm_source=x&id=7&fbclid=y&gclid=z#top",
+            ),
+        )
+        assertEquals("https://example.com/page", UrlUtils.toUri("example.com/page?UTM_MEDIUM=a"))
+        assertEquals(
+            "https://example.com/page?q=1",
+            UrlUtils.stripTrackingParams("https://example.com/page?q=1&utm_campaign=z"),
+        )
+    }
 }

@@ -21,17 +21,44 @@ object UrlUtils {
             return ""
         }
 
-        if (SCHEME_WITH_AUTHORITY.matches(input) || OTHER_SCHEME.matches(input)) {
+        if (SCHEME_WITH_AUTHORITY.matches(input)) {
+            return stripTrackingParams(input)
+        }
+        if (OTHER_SCHEME.matches(input)) {
             return input
         }
 
         if (looksLikeHost(input)) {
             val host = hostOf(input)
             val scheme = if (host == "localhost" || host == "127.0.0.1") "http://" else "https://"
-            return scheme + input
+            return stripTrackingParams(scheme + input)
         }
 
         return searchEngine.urlForQuery(URLEncoder.encode(input, "UTF-8"))
+    }
+
+    private val TRACKING_PARAMS = setOf("fbclid", "gclid")
+
+    /** Drops utm_*, fbclid and gclid query parameters, keeping the fragment. */
+    fun stripTrackingParams(uri: String): String {
+        val hashIndex = uri.indexOf('#')
+        val beforeHash = if (hashIndex >= 0) uri.substring(0, hashIndex) else uri
+        val fragment = if (hashIndex >= 0) uri.substring(hashIndex) else ""
+        val queryIndex = beforeHash.indexOf('?')
+        if (queryIndex < 0) {
+            return uri
+        }
+        val base = beforeHash.substring(0, queryIndex)
+        val query = beforeHash.substring(queryIndex + 1)
+        val kept = query.split('&').filter { part ->
+            val key = part.substringBefore('=').lowercase()
+            key.isNotEmpty() && !key.startsWith("utm_") && key !in TRACKING_PARAMS
+        }
+        return if (kept.isEmpty()) {
+            base + fragment
+        } else {
+            base + "?" + kept.joinToString("&") + fragment
+        }
     }
 
     /** "example.com/path" yes, "hello world" no. */

@@ -41,9 +41,16 @@ object PrivacyHardening {
         "extensions.getAddons.cache.enabled" to false,
         "browser.region.update.enabled" to false,
         "browser.newtabpage.activity-stream.feeds.section.topstories" to false,
+        // Network state partitioning alongside dFPI.
+        "privacy.partition.network_state" to true,
     )
 
     val intPrefs: Map<String, Int> = mapOf(
         "network.http.speculative-parallel-limit" to 0,
+        // Total Cookie Protection / dFPI, normal and private windows.
+        "network.cookie.cookieBehavior" to 5,
+        "network.cookie.cookieBehavior.pbmode" to 5,
+        // Trim cross-origin referrers to scheme+host+port.
+        "network.http.referer.XOriginTrimmingPolicy" to 2,
     )
 }

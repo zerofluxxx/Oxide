@@ -136,6 +136,10 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_CLEAR_ON_EXIT, false)
         set(value) = prefs.edit().putBoolean(KEY_CLEAR_ON_EXIT, value).apply()
 
+    var autoRevokePermissions: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_REVOKE_PERMISSIONS, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_REVOKE_PERMISSIONS, value).apply()
+
     var pendingClearOnExit: Boolean
         get() = prefs.getBoolean(KEY_PENDING_CLEAR, false)
         set(value) = prefs.edit().putBoolean(KEY_PENDING_CLEAR, value).apply()
@@ -205,6 +209,7 @@ class SettingsStore(context: Context) {
         const val KEY_DOH_CUSTOM_URI = "doh_custom_uri"
         const val KEY_TRACKING_PROTECTION = "tracking_protection"
         const val KEY_CLEAR_ON_EXIT = "clear_on_exit"
+        const val KEY_AUTO_REVOKE_PERMISSIONS = "auto_revoke_permissions"
         const val KEY_PENDING_CLEAR = "pending_clear_on_exit"
         const val KEY_REMOTE_DEBUGGING = "remote_debugging"
         const val KEY_AUTOMATIC_FONT_SIZING = "automatic_font_sizing"

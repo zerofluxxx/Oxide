@@ -45,8 +45,8 @@ class BrowserMenu(
         fun onOpenExtensions()
         fun onFindInPage()
         fun onToggleDesktopSite()
+        fun onCopyLink()
         fun onShare()
-        fun onClearBrowsingData()
         fun onOpenSettings()
     }
 
@@ -73,8 +73,8 @@ class BrowserMenu(
     private val findRow: View = content.findViewById(R.id.menu_find)
     private val desktopRow: View = content.findViewById(R.id.menu_desktop)
     private val desktopCheck: ImageView = content.findViewById(R.id.menu_desktop_check)
+    private val copyLinkRow: View = content.findViewById(R.id.menu_copy_link)
     private val shareRow: View = content.findViewById(R.id.menu_share)
-    private val clearDataRow: View = content.findViewById(R.id.menu_clear_data)
     private val settingsRow: View = content.findViewById(R.id.menu_settings)
 
     init {
@@ -99,8 +99,8 @@ class BrowserMenu(
         bind(extensionsRow) { callbacks.onOpenExtensions() }
         bind(findRow) { callbacks.onFindInPage() }
         bind(desktopRow) { callbacks.onToggleDesktopSite() }
+        bind(copyLinkRow) { callbacks.onCopyLink() }
         bind(shareRow) { callbacks.onShare() }
-        bind(clearDataRow) { callbacks.onClearBrowsingData() }
         bind(settingsRow) { callbacks.onOpenSettings() }
     }
 
@@ -156,6 +156,7 @@ class BrowserMenu(
 
         setRowEnabled(findRow, state.hasPage)
         setRowEnabled(desktopRow, state.hasPage)
+        setRowEnabled(copyLinkRow, state.hasPage)
         setRowEnabled(shareRow, state.hasPage)
         desktopCheck.visibility = if (state.desktopSite) View.VISIBLE else View.INVISIBLE
     }

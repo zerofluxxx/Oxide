@@ -37,6 +37,8 @@
     <string name="find_in_page">Find in page</string>
     <string name="desktop_site">Desktop site</string>
     <string name="share">Share</string>
+    <string name="copy_link">Copy link</string>
+    <string name="link_copied">Link copied</string>
     <string name="clear_browsing_data">Delete browsing data</string>
     <string name="settings">Settings</string>
 
@@ -173,6 +175,8 @@
     <string name="settings_site_permission_notifications">Notifications</string>
     <string name="settings_site_permission_ask">Ask</string>
     <string name="settings_site_permission_block">Block</string>
+    <string name="settings_auto_revoke_permissions">Revoke site permissions on tab close</string>
+    <string name="settings_auto_revoke_permissions_summary">Clear permissions granted to a site when its tab closes</string>
     <string name="settings_site_permissions_mixed">Mixed</string>
     <string name="settings_clear_data_title">Delete browsing data</string>
     <string name="settings_clear_data_summary">Choose the types of data to delete</string>

@@ -37,6 +37,8 @@
     <string name="find_in_page">Cari di halaman</string>
     <string name="desktop_site">Situs desktop</string>
     <string name="share">Bagikan</string>
+    <string name="copy_link">Salin link</string>
+    <string name="link_copied">Link disalin</string>
     <string name="clear_browsing_data">Hapus data browsing</string>
     <string name="settings">Setelan</string>
 
@@ -173,6 +175,8 @@
     <string name="settings_site_permission_notifications">Notifikasi</string>
     <string name="settings_site_permission_ask">Tanya</string>
     <string name="settings_site_permission_block">Blokir</string>
+    <string name="settings_auto_revoke_permissions">Cabut izin situs saat tab ditutup</string>
+    <string name="settings_auto_revoke_permissions_summary">Hapus izin yang diberikan ke situs saat tabnya ditutup</string>
     <string name="settings_site_permissions_mixed">Beragam</string>
     <string name="settings_clear_data_title">Hapus data browsing</string>
     <string name="settings_clear_data_summary">Pilih jenis data yang akan dihapus</string>

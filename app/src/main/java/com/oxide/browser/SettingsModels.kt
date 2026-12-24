@@ -273,7 +273,7 @@ enum class SitePermissionPolicy(val id: String, val labelRes: Int) {
     ;
 
     companion object {
-        val DEFAULT = ASK
+        val DEFAULT = BLOCK
 
         fun fromId(id: String?): SitePermissionPolicy =
             entries.firstOrNull { it.id == id } ?: DEFAULT

@@ -949,7 +949,12 @@ class SettingsActivity : OxideActivity() {
                     value = { getString(settings.sitePermission(type).labelRes) },
                     onClick = { push(buildSitePermissionPolicyScreen(type)) },
                 )
-            }
+            } + Row.Toggle(
+                titleRes = R.string.settings_auto_revoke_permissions,
+                summaryRes = R.string.settings_auto_revoke_permissions_summary,
+                checked = { settings.autoRevokePermissions },
+                onChange = { enabled -> settings.autoRevokePermissions = enabled },
+            )
         }
 
     private fun buildSitePermissionPolicyScreen(type: SitePermissionType): Screen =

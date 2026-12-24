@@ -42,7 +42,7 @@
             android:layout_width="@dimen/toolbar_button_size"
             android:layout_height="@dimen/toolbar_button_size"
             android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/action_clear_history"
+            android:contentDescription="@string/settings_clear_data_title"
             android:padding="10dp"
             android:src="@drawable/ic_delete" />
     </LinearLayout>
