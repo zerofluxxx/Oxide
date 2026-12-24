@@ -11,6 +11,9 @@ data class StoreAddon(
     val slug: String,
     val name: String,
     val summary: String,
+    val description: String,
+    val author: String,
+    val license: String,
     val iconUrl: String,
     val version: String,
     val installUrl: String,
@@ -76,12 +79,20 @@ object AddonStore {
             val file = current?.optJSONObject("file")
             val installUrl = file?.let { string(it, "url") }.orEmpty()
             if (guid.isEmpty() || installUrl.isEmpty()) continue
+            val summary = localized(item.opt("summary"), language)
+            val description = localized(item.opt("description"), language)
+            val license = current?.optJSONObject("license")?.let {
+                localized(it.opt("name"), language).ifEmpty { string(it, "slug") }
+            }.orEmpty()
             addons.add(
                 StoreAddon(
                     guid = guid,
                     slug = slug,
                     name = localized(item.opt("name"), language).ifEmpty { slug.ifEmpty { guid } },
-                    summary = localized(item.opt("summary"), language),
+                    summary = summary,
+                    description = description.ifEmpty { summary },
+                    author = authors(item),
+                    license = license,
                     iconUrl = string(item, "icon_url"),
                     version = current?.let { string(it, "version") }.orEmpty(),
                     installUrl = installUrl,
@@ -89,6 +100,19 @@ object AddonStore {
             )
         }
         return addons
+    }
+
+    private fun authors(item: JSONObject): String {
+        val arr = item.optJSONArray("authors") ?: return ""
+        val names = ArrayList<String>()
+        for (index in 0 until arr.length()) {
+            val author = arr.optJSONObject(index) ?: continue
+            val name = string(author, "name")
+            if (name.isNotEmpty()) {
+                names.add(name)
+            }
+        }
+        return names.joinToString(", ")
     }
 
     private fun localized(value: Any?, language: String): String {

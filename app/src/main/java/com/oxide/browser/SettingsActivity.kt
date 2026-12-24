@@ -3,7 +3,6 @@ package com.oxide.browser
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -1007,28 +1006,24 @@ class SettingsActivity : OxideActivity() {
             setPadding(dp(24), dp(8), dp(24), 0)
             addView(input)
         }
-        val dialog = AlertDialog.Builder(this)
+        val dialog = OxideDialog(this)
             .setTitle(R.string.settings_doh_custom_title)
             .setView(container)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(android.R.string.ok, null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val normalized = DohProvider.normalizeCustomUri(input.text.toString())
-                if (normalized == null) {
-                    Toast.makeText(
-                        this,
-                        R.string.settings_doh_custom_invalid,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                } else {
-                    settings.dohCustomUri = normalized
-                    settings.dohProvider = DohProvider.CUSTOM
-                    applyRuntimeSettings()
-                    dialog.dismiss()
-                    popAndRefresh()
-                }
+            .setNegativeButton(android.R.string.cancel)
+        dialog.setPositiveButton(android.R.string.ok, dismissOnClick = false) {
+            val normalized = DohProvider.normalizeCustomUri(input.text.toString())
+            if (normalized == null) {
+                Toast.makeText(
+                    this,
+                    R.string.settings_doh_custom_invalid,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                settings.dohCustomUri = normalized
+                settings.dohProvider = DohProvider.CUSTOM
+                applyRuntimeSettings()
+                dialog.dismiss()
+                popAndRefresh()
             }
         }
         dialog.show()
@@ -1039,11 +1034,11 @@ class SettingsActivity : OxideActivity() {
             Toast.makeText(this, R.string.settings_clear_data_none, Toast.LENGTH_SHORT).show()
             return
         }
-        AlertDialog.Builder(this)
+        OxideDialog(this)
             .setTitle(R.string.settings_clear_data_confirm_title)
             .setMessage(R.string.settings_clear_data_confirm_message)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.clear_data_confirm) { _, _ ->
+            .setNegativeButton(android.R.string.cancel)
+            .setPositiveButton(R.string.clear_data_confirm, destructive = true) {
                 BrowsingDataCleaner.clear(this, settings.clearDataTypes) { success ->
                     Toast.makeText(
                         this,

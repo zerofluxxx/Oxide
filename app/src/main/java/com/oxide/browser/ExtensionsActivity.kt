@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.animation.ValueAnimator
-import android.app.AlertDialog
+import android.view.animation.PathInterpolator
 import android.app.Dialog
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Html
 import android.text.InputType
 import android.text.TextUtils
 import android.util.LruCache
@@ -70,11 +71,12 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
     private val storeAddons = ArrayList<StoreAddon>()
     private var storeQuery = ""
     private var storeLoading = false
-    private var storeLoaded = false
     private var storeError = false
     private var storeRequestId = 0
     private var installingStoreGuid: String? = null
-    private val storeExecutor = Executors.newSingleThreadExecutor()
+    private var storeResetScroll = false
+    private val fastOutSlowIn = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+    private val storeExecutor = Executors.newFixedThreadPool(2)
     private val iconExecutor = Executors.newFixedThreadPool(2)
     private val iconHandler = Handler(Looper.getMainLooper())
     private val storeIcons = object : LruCache<String, Bitmap>(2048) {
@@ -158,6 +160,12 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         if (storeMode) {
             loading.visibility = View.GONE
             renderStore()
+            if (storeResetScroll) {
+                storeResetScroll = false
+                scroll.scrollTo(0, 0)
+            } else if (scrollY > 0) {
+                scroll.post { scroll.scrollTo(0, scrollY) }
+            }
             return
         }
         if (!manager.loaded) {
@@ -194,8 +202,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
 
     private fun handleBack() {
         if (storeMode) {
-            storeMode = false
-            render()
+            closeStore()
         } else {
             finishWithTransition()
         }
@@ -227,12 +234,59 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
     }
 
     private fun openStore() {
+        resetStore()
         storeMode = true
-        scroll.post { scroll.scrollTo(0, 0) }
-        if (!storeLoaded && !storeLoading) {
-            loadStore(storeQuery)
-        } else {
-            render()
+        storeResetScroll = true
+        loadStore("")
+        animateContentTransition(forward = true)
+    }
+
+    private fun closeStore() {
+        storeMode = false
+        resetStore()
+        storeResetScroll = true
+        render()
+        animateContentTransition(forward = false)
+    }
+
+    private fun resetStore() {
+        storeQuery = ""
+        storeAddons.clear()
+        storeLoading = false
+        storeError = false
+        storeRequestId++
+    }
+
+    private fun animateContentTransition(forward: Boolean) {
+        if (!animationsEnabled() || !content.isLaidOut) {
+            return
+        }
+        content.animate().cancel()
+        content.alpha = 0f
+        content.translationX = (if (forward) 1f else -1f) * dp(20)
+        content.animate()
+            .alpha(1f)
+            .translationX(0f)
+            .setDuration(220L)
+            .setInterpolator(fastOutSlowIn)
+            .start()
+    }
+
+    private fun animateStoreResults() {
+        if (!animationsEnabled()) {
+            return
+        }
+        for (index in 1 until content.childCount) {
+            val child = content.getChildAt(index)
+            child.alpha = 0f
+            child.translationY = dp(12).toFloat()
+            child.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setStartDelay(((index - 1) * 24L).coerceAtMost(180L))
+                .setDuration(220L)
+                .setInterpolator(fastOutSlowIn)
+                .start()
         }
     }
 
@@ -328,6 +382,14 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
 
     private fun buildStoreCard(addon: StoreAddon): View {
         val card = card()
+        card.isClickable = true
+        card.isFocusable = true
+        val ripple = TypedValue()
+        theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
+        if (ripple.resourceId != 0) {
+            card.foreground = ContextCompat.getDrawable(this, ripple.resourceId)
+        }
+        card.setOnClickListener { showStoreAddonInfo(addon) }
         val top = LinearLayout(this)
         top.orientation = LinearLayout.HORIZONTAL
         top.gravity = Gravity.CENTER_VERTICAL
@@ -403,6 +465,90 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         return card
     }
 
+    private fun showStoreAddonInfo(addon: StoreAddon) {
+        val maxHeight = (resources.displayMetrics.heightPixels * 0.6f)
+            .toInt()
+            .coerceAtLeast(dp(180))
+        val scroll = object : ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(
+                    widthMeasureSpec,
+                    View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST),
+                )
+            }
+        }
+        val column = LinearLayout(this)
+        column.orientation = LinearLayout.VERTICAL
+        column.setPadding(dp(24), dp(8), dp(24), dp(8))
+        scroll.addView(column)
+
+        if (addon.version.isNotEmpty()) {
+            val version = TextView(this)
+            version.text = getString(R.string.extensions_version, addon.version)
+            version.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            version.setTextColor(color(R.color.text_secondary))
+            version.setPadding(0, 0, 0, dp(12))
+            column.addView(version)
+        }
+
+        val unknown = getString(R.string.extensions_store_detail_unknown)
+        addStoreDetailField(
+            column,
+            getString(R.string.extensions_store_detail_author),
+            addon.author.ifEmpty { unknown },
+        )
+        addStoreDetailField(
+            column,
+            getString(R.string.extensions_store_detail_license),
+            addon.license.ifEmpty { unknown },
+        )
+        val formatted = Html.fromHtml(addon.description, Html.FROM_HTML_MODE_LEGACY)
+            .toString()
+            .trim()
+            .ifEmpty { addon.summary }
+        // shortcut: detail text capped at 8000 chars, split or paginate if full AMO descriptions are needed
+        val description = if (formatted.length > 8000) {
+            formatted.take(8000).trimEnd() + "…"
+        } else {
+            formatted
+        }
+        if (description.isNotEmpty()) {
+            addStoreDetailField(
+                column,
+                getString(R.string.extensions_store_detail_information),
+                description,
+            )
+        }
+
+        OxideDialog(this)
+            .setTitle(addon.name)
+            .setView(scroll)
+            .setPositiveButton(R.string.extensions_store_detail_close)
+            .show()
+    }
+
+    private fun addStoreDetailField(
+        column: LinearLayout,
+        label: String,
+        value: String,
+    ) {
+        val heading = TextView(this)
+        heading.text = label.uppercase()
+        heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        heading.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        heading.letterSpacing = 0.06f
+        heading.setTextColor(color(R.color.text_secondary))
+        column.addView(heading)
+
+        val body = TextView(this)
+        body.text = value
+        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        body.setTextColor(color(R.color.text_primary))
+        body.setLineSpacing(0f, 1.15f)
+        body.setPadding(0, dp(4), 0, dp(14))
+        column.addView(body)
+    }
+
     private fun installStoreAddon(addon: StoreAddon) {
         if (manager.installing) {
             return
@@ -433,14 +579,15 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
 
     private fun loadStore(query: String) {
         val request = ++storeRequestId
-        storeQuery = query.trim()
+        val queryValue = query.trim()
+        storeQuery = queryValue
         storeLoading = true
         storeError = false
-        scroll.post { scroll.scrollTo(0, 0) }
+        storeResetScroll = true
         render()
         val language = resources.configuration.locales[0].toLanguageTag()
         storeExecutor.execute {
-            val result = runCatching { AddonStore.fetch(storeQuery, language) }
+            val result = runCatching { AddonStore.fetch(queryValue, language) }
             runOnUiThread {
                 if (isFinishing || isDestroyed || request != storeRequestId) {
                     return@runOnUiThread
@@ -449,12 +596,14 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
                 if (result.isSuccess) {
                     storeAddons.clear()
                     storeAddons.addAll(result.getOrDefault(emptyList()))
-                    storeLoaded = true
                     storeError = false
                 } else {
                     storeError = true
                 }
                 render()
+                if (result.isSuccess) {
+                    animateStoreResults()
+                }
             }
         }
     }
@@ -772,11 +921,11 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
 
     private fun confirmRemove(extension: WebExtension) {
         val name = extension.metaData.name ?: extension.id
-        AlertDialog.Builder(this)
+        OxideDialog(this)
             .setTitle(getString(R.string.extensions_remove_confirm_title, name))
             .setMessage(R.string.extensions_remove_confirm_message)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.extensions_remove) { _, _ ->
+            .setNegativeButton(android.R.string.cancel)
+            .setPositiveButton(R.string.extensions_remove, destructive = true) {
                 manager.uninstall(extension) { error ->
                     if (isFinishing || isDestroyed) {
                         return@uninstall
@@ -842,26 +991,19 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             origins,
             dataCollectionPermissions,
         )
-        val dialog = AlertDialog.Builder(this)
+        lateinit var session: PromptSession
+        val dialog = OxideDialog(this)
             .setTitle(getString(title, name))
             .setView(view)
-            .setPositiveButton(positive, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .create()
-        val session = PromptSession(dialog, onResult)
+            .setPositiveButton(positive) {
+                session.complete(true, technicalCheck?.isChecked == true)
+            }
+            .setNegativeButton(android.R.string.cancel) {
+                session.complete(false, false)
+            }
+        session = PromptSession(dialog, onResult)
         activePrompt = session
         dialog.setOnDismissListener { session.complete(false, false) }
-        dialog.setOnCancelListener { session.complete(false, false) }
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setOnClickListener {
-                session.complete(true, technicalCheck?.isChecked == true)
-                dialog.dismiss()
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener {
-                session.complete(false, false)
-                dialog.dismiss()
-            }
-        }
         try {
             dialog.show()
         } catch (_: Exception) {
@@ -970,7 +1112,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
     }
 
     private inner class PromptSession(
-        val dialog: AlertDialog,
+        val dialog: OxideDialog,
         private val onResult: (Boolean, Boolean) -> Unit,
     ) {
         private var completed = false

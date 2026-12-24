@@ -25,9 +25,12 @@ class AddonStoreTest {
                   "slug": "ublock-origin",
                   "name": {"en-US": "uBlock Origin", "id": "uBlock Origin ID"},
                   "summary": {"en-US": "Blocker", "id": "Pemblokir"},
+                  "description": {"en-US": "<p>Blocks ads</p>", "id": "<p>Memblokir iklan</p>"},
+                  "authors": [{"name": "Raymond Hill"}],
                   "icon_url": "https://example.test/icon.png",
                   "current_version": {
                     "version": "1.2.3",
+                    "license": {"name": {"en-US": "GPL-3.0", "id": "GPL-3.0 ID"}},
                     "file": {"url": "https://example.test/ublock.xpi"}
                   }
                 },
@@ -47,6 +50,9 @@ class AddonStoreTest {
         assertEquals("uBlock0@raymondhill.net", addon.guid)
         assertEquals("uBlock Origin ID", addon.name)
         assertEquals("Pemblokir", addon.summary)
+        assertEquals("<p>Memblokir iklan</p>", addon.description)
+        assertEquals("Raymond Hill", addon.author)
+        assertEquals("GPL-3.0 ID", addon.license)
         assertEquals("1.2.3", addon.version)
         assertEquals("https://example.test/ublock.xpi", addon.installUrl)
         assertEquals("https://example.test/icon.png", addon.iconUrl)

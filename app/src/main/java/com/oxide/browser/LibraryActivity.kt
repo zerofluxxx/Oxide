@@ -1,6 +1,5 @@
 package com.oxide.browser
 
-import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -225,11 +224,11 @@ class LibraryActivity : OxideActivity() {
     }
 
     private fun confirmClearHistory() {
-        AlertDialog.Builder(this)
+        OxideDialog(this)
             .setTitle(R.string.clear_history_confirm_title)
             .setMessage(R.string.clear_history_confirm_message)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.clear_data_confirm) { _, _ ->
+            .setNegativeButton(android.R.string.cancel)
+            .setPositiveButton(R.string.clear_data_confirm, destructive = true) {
                 history.clear()
                 reload()
                 Toast.makeText(this, R.string.history_cleared, Toast.LENGTH_SHORT).show()

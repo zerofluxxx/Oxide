@@ -231,6 +231,11 @@
     <string name="extensions_store_error">Could not load the extension store</string>
     <string name="extensions_store_retry">Retry</string>
     <string name="extensions_store_installed">Installed</string>
+    <string name="extensions_store_detail_author">Author</string>
+    <string name="extensions_store_detail_license">License</string>
+    <string name="extensions_store_detail_information">Information</string>
+    <string name="extensions_store_detail_unknown">Unknown</string>
+    <string name="extensions_store_detail_close">Close</string>
     <string name="extensions_install_ublock">uBlock Origin</string>
     <string name="extensions_install_ublock_summary">Content blocker from addons.mozilla.org</string>
     <string name="extensions_install">Install</string>

@@ -4,7 +4,6 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.Manifest
-import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.SharedPreferences
@@ -978,11 +977,11 @@ class MainActivity : OxideActivity() {
         }
         val host = Uri.parse(origin).host?.takeIf { it.isNotEmpty() } ?: origin
         val label = getString(labelRes)
-        AlertDialog.Builder(this)
+        OxideDialog(this)
             .setTitle(getString(R.string.permission_dialog_title, label))
             .setMessage(getString(R.string.permission_dialog_message, host, label))
-            .setPositiveButton(R.string.permission_allow) { _, _ -> onAllow() }
-            .setNegativeButton(R.string.permission_deny) { _, _ -> onDeny() }
+            .setNegativeButton(R.string.permission_deny) { onDeny() }
+            .setPositiveButton(R.string.permission_allow) { onAllow() }
             .setOnCancelListener { onDeny() }
             .show()
     }
@@ -1016,13 +1015,13 @@ class MainActivity : OxideActivity() {
         isPrivate: Boolean,
     ) {
         pendingDownloadBodies.add(body)
-        AlertDialog.Builder(this)
+        OxideDialog(this)
             .setTitle(R.string.download_confirm_title)
             .setMessage(getString(R.string.download_dangerous_message, info.fileName))
-            .setNegativeButton(android.R.string.cancel) { _, _ ->
+            .setNegativeButton(android.R.string.cancel) {
                 releasePendingDownloadBody(body, close = true)
             }
-            .setPositiveButton(R.string.download) { _, _ ->
+            .setPositiveButton(R.string.download, destructive = true) {
                 releasePendingDownloadBody(body, close = false)
                 beginDownload(info, body, isPrivate)
             }
@@ -2269,11 +2268,11 @@ class MainActivity : OxideActivity() {
     }
 
     private fun confirmClearBrowsingData() {
-        AlertDialog.Builder(this)
+        OxideDialog(this)
             .setTitle(R.string.settings_clear_data_confirm_title)
             .setMessage(R.string.settings_clear_data_confirm_message)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.clear_data_confirm) { _, _ ->
+            .setNegativeButton(android.R.string.cancel)
+            .setPositiveButton(R.string.clear_data_confirm, destructive = true) {
                 clearBrowsingData()
             }
             .show()
@@ -2339,11 +2338,11 @@ class MainActivity : OxideActivity() {
         if (isFinishing || isDestroyed) {
             return
         }
-        AlertDialog.Builder(this)
+        OxideDialog(this)
             .setTitle(R.string.settings_open_in_app_dialog_title)
             .setMessage(R.string.settings_open_in_app_dialog_message)
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.settings_open_in_app_open) { _, _ ->
+            .setNegativeButton(android.R.string.cancel)
+            .setPositiveButton(R.string.settings_open_in_app_open) {
                 launchExternalLink(uri)
             }
             .show()

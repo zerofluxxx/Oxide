@@ -231,6 +231,11 @@
     <string name="extensions_store_error">Gagal memuat toko ekstensi</string>
     <string name="extensions_store_retry">Coba lagi</string>
     <string name="extensions_store_installed">Terpasang</string>
+    <string name="extensions_store_detail_author">Penulis</string>
+    <string name="extensions_store_detail_license">Lisensi</string>
+    <string name="extensions_store_detail_information">Informasi</string>
+    <string name="extensions_store_detail_unknown">Tidak diketahui</string>
+    <string name="extensions_store_detail_close">Tutup</string>
     <string name="extensions_install_ublock">uBlock Origin</string>
     <string name="extensions_install_ublock_summary">Pemblokir konten dari addons.mozilla.org</string>
     <string name="extensions_install">Pasang</string>
