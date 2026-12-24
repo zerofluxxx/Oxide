@@ -13,6 +13,7 @@
     <color name="ic_launcher_background">#FF1B1D22</color>
 
     <color name="tray_accent">#FF9B7BFF</color>
+    <color name="tray_ripple">#339B7BFF</color>
     <color name="tab_card_bg">#FF24272E</color>
     <color name="tab_card_active_bg">#FF2A2340</color>
     <color name="tab_thumbnail_bg">#FF15171B</color>

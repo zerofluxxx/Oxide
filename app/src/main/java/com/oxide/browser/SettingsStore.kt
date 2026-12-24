@@ -94,6 +94,18 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_REMOTE_DEBUGGING, false)
         set(value) = prefs.edit().putBoolean(KEY_REMOTE_DEBUGGING, value).apply()
 
+    var automaticFontSizing: Boolean
+        get() = prefs.getBoolean(KEY_AUTOMATIC_FONT_SIZING, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTOMATIC_FONT_SIZING, value).apply()
+
+    var fontSizePercent: Int
+        get() = prefs.getInt(KEY_FONT_SIZE_PERCENT, 100).coerceIn(50, 200)
+        set(value) = prefs.edit().putInt(KEY_FONT_SIZE_PERCENT, value.coerceIn(50, 200)).apply()
+
+    var zoomOnAllWebsites: Boolean
+        get() = prefs.getBoolean(KEY_ZOOM_ON_ALL_WEBSITES, false)
+        set(value) = prefs.edit().putBoolean(KEY_ZOOM_ON_ALL_WEBSITES, value).apply()
+
     var externalLinkPolicy: ExternalLinkPolicy
         get() = ExternalLinkPolicy.fromId(prefs.getString(KEY_EXTERNAL_LINKS, null))
         set(value) = prefs.edit().putString(KEY_EXTERNAL_LINKS, value.id).apply()
@@ -143,6 +155,9 @@ class SettingsStore(context: Context) {
         const val KEY_CLEAR_ON_EXIT = "clear_on_exit"
         const val KEY_PENDING_CLEAR = "pending_clear_on_exit"
         const val KEY_REMOTE_DEBUGGING = "remote_debugging"
+        const val KEY_AUTOMATIC_FONT_SIZING = "automatic_font_sizing"
+        const val KEY_FONT_SIZE_PERCENT = "font_size_percent"
+        const val KEY_ZOOM_ON_ALL_WEBSITES = "zoom_on_all_websites"
         const val KEY_EXTERNAL_LINKS = "external_link_policy"
         const val KEY_CLEAR_TYPES = "clear_data_types"
         const val KEY_CLEAR_ON_EXIT_TYPES = "clear_on_exit_types"

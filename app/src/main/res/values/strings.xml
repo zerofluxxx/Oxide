@@ -188,6 +188,15 @@
     <string name="settings_open_in_app_dialog_message">Open this link with another app?</string>
     <string name="settings_open_in_app_open">Open</string>
     <string name="settings_open_in_app_no_app">No app can open this link</string>
+    <string name="settings_accessibility_title">Accessibility</string>
+    <string name="settings_accessibility_auto_font_title">Automatic font sizing</string>
+    <string name="settings_accessibility_auto_font_summary">Font size will match your Android settings. Disable to manage font size here.</string>
+    <string name="settings_accessibility_font_size_title">Font Size</string>
+    <string name="settings_accessibility_font_size_summary">Make text on websites larger or smaller</string>
+    <string name="settings_accessibility_zoom_title">Zoom on all websites</string>
+    <string name="settings_accessibility_zoom_summary">Enable to allow pinch and zoom, even on websites that prevent this gesture.</string>
+    <string name="settings_accessibility_preview">Preview text</string>
+
     <string name="settings_remote_debugging_title">Remote debugging via USB</string>
     <string name="settings_remote_debugging_summary">Allow desktop developer tools to connect over USB</string>
 

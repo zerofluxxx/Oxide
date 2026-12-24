@@ -188,6 +188,15 @@
     <string name="settings_open_in_app_dialog_message">Buka link ini di aplikasi lain?</string>
     <string name="settings_open_in_app_open">Buka</string>
     <string name="settings_open_in_app_no_app">Tidak ada aplikasi untuk membuka link ini</string>
+    <string name="settings_accessibility_title">Aksesibilitas</string>
+    <string name="settings_accessibility_auto_font_title">Ukuran font otomatis</string>
+    <string name="settings_accessibility_auto_font_summary">Ukuran font akan mengikuti setelan Android. Nonaktifkan untuk mengatur ukuran font di sini.</string>
+    <string name="settings_accessibility_font_size_title">Ukuran Font</string>
+    <string name="settings_accessibility_font_size_summary">Perbesar atau perkecil teks di situs web</string>
+    <string name="settings_accessibility_zoom_title">Zoom di semua situs web</string>
+    <string name="settings_accessibility_zoom_summary">Aktifkan untuk mengizinkan cubit dan zoom, bahkan di situs yang mencegah gestur ini.</string>
+    <string name="settings_accessibility_preview">Contoh teks</string>
+
     <string name="settings_remote_debugging_title">Debug jarak jauh via USB</string>
     <string name="settings_remote_debugging_summary">Izinkan alat pengembang desktop terhubung lewat USB</string>
 

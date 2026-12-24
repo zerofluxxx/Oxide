@@ -30,6 +30,9 @@ object GeckoConfig {
         builder.locales(arrayOf(localeTag(settings.language)))
         builder.allowInsecureConnections(settings.httpsOnlyMode.geckoValue)
         builder.remoteDebuggingEnabled(settings.remoteDebugging)
+        builder.automaticFontSizeAdjustment(settings.automaticFontSizing)
+        builder.fontSizeFactor(settings.fontSizePercent / 100f)
+        builder.forceUserScalableEnabled(settings.zoomOnAllWebsites)
 
         applyDohToBuilder(builder, settings)
         applyTrackingProtectionToBuilder(builder, settings)
@@ -40,6 +43,9 @@ object GeckoConfig {
         runtime.settings.locales = arrayOf(localeTag(settings.language))
         runtime.settings.allowInsecureConnections = settings.httpsOnlyMode.geckoValue
         runtime.settings.remoteDebuggingEnabled = settings.remoteDebugging
+        runtime.settings.automaticFontSizeAdjustment = settings.automaticFontSizing
+        runtime.settings.fontSizeFactor = settings.fontSizePercent / 100f
+        runtime.settings.forceUserScalableEnabled = settings.zoomOnAllWebsites
         applyDohToRuntime(runtime, settings)
         runtime.settings.contentBlocking.setEnhancedTrackingProtectionLevel(
             settings.trackingProtection.etpLevel,

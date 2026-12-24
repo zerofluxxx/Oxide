@@ -21,6 +21,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -334,6 +335,7 @@ class SettingsActivity : OxideActivity() {
             is Row.Choice -> buildChoiceRow(row)
             is Row.Action -> buildActionRow(row)
             is Row.Info -> buildInfoRow(row)
+            is Row.Slider -> buildSliderRow(row)
         }
     }
 
@@ -474,6 +476,94 @@ class SettingsActivity : OxideActivity() {
         return view
     }
 
+    private fun buildSliderRow(row: Row.Slider): View {
+        val container = LinearLayout(this)
+        container.orientation = LinearLayout.VERTICAL
+        container.setPadding(dp(16), dp(12), dp(16), dp(16))
+        container.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        )
+
+        val header = LinearLayout(this)
+        header.orientation = LinearLayout.HORIZONTAL
+        header.gravity = Gravity.CENTER_VERTICAL
+        val title = TextView(this)
+        title.setText(row.titleRes)
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        title.setTextColor(color(R.color.text_primary))
+        title.maxLines = 1
+        title.ellipsize = android.text.TextUtils.TruncateAt.END
+        title.layoutParams = LinearLayout.LayoutParams(
+            0,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            1f,
+        )
+        val value = TextView(this)
+        value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        value.typeface = Typeface.DEFAULT_BOLD
+        value.setTextColor(color(R.color.accent))
+        value.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { marginStart = dp(12) }
+        header.addView(title)
+        header.addView(value)
+        container.addView(header)
+
+        row.summaryRes?.let { summaryRes ->
+            val summary = TextView(this)
+            summary.setText(summaryRes)
+            summary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            summary.setTextColor(color(R.color.text_secondary))
+            summary.maxLines = 3
+            summary.setPadding(0, dp(2), 0, 0)
+            container.addView(summary)
+        }
+
+        val seek = SeekBar(this)
+        seek.max = (200 - 50) / 5
+        seek.splitTrack = false
+        seek.progressTintList = ColorStateList.valueOf(color(R.color.accent))
+        seek.thumbTintList = ColorStateList.valueOf(color(R.color.accent))
+        seek.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(8) }
+
+        val preview = TextView(this)
+        preview.setText(R.string.settings_accessibility_preview)
+        preview.setTextColor(color(R.color.text_primary))
+        preview.background = ContextCompat.getDrawable(this, R.drawable.bg_tab_card)
+        preview.setPadding(dp(12), dp(10), dp(12), dp(10))
+        preview.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(8) }
+
+        val apply = { percent: Int ->
+            value.text = "$percent%"
+            preview.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f * percent / 100f)
+        }
+        apply(row.value())
+        seek.progress = ((row.value() - 50) / 5).coerceIn(0, seek.max)
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val percent = 50 + progress * 5
+                apply(percent)
+                row.onChange(percent)
+            }
+
+            override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+
+            override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+        })
+        container.addView(seek)
+        container.addView(preview)
+        return container
+    }
+
     private fun chevron(): ImageView {
         val chevron = ImageView(this)
         chevron.setImageResource(R.drawable.ic_chevron_right)
@@ -522,6 +612,13 @@ class SettingsActivity : OxideActivity() {
                     titleRes = R.string.settings_language_title,
                     value = { getString(settings.language.labelRes) },
                     onClick = { push(buildLanguageScreen()) },
+                ),
+            )
+            add(
+                Row.Value(
+                    titleRes = R.string.settings_accessibility_title,
+                    value = { "" },
+                    onClick = { push(buildAccessibilityScreen()) },
                 ),
             )
             if (DefaultBrowser.isSupported(this@SettingsActivity)) {
@@ -629,6 +726,48 @@ class SettingsActivity : OxideActivity() {
             )
         }
     }
+
+    private fun buildAccessibilityScreen(): Screen =
+        Screen(R.string.settings_accessibility_title) {
+            buildList {
+                add(
+                    Row.Toggle(
+                        titleRes = R.string.settings_accessibility_auto_font_title,
+                        summaryRes = R.string.settings_accessibility_auto_font_summary,
+                        checked = { settings.automaticFontSizing },
+                        onChange = { enabled ->
+                            settings.automaticFontSizing = enabled
+                            applyRuntimeSettings()
+                            render()
+                        },
+                    ),
+                )
+                if (!settings.automaticFontSizing) {
+                    add(
+                        Row.Slider(
+                            titleRes = R.string.settings_accessibility_font_size_title,
+                            summaryRes = R.string.settings_accessibility_font_size_summary,
+                            value = { settings.fontSizePercent },
+                            onChange = { percent ->
+                                settings.fontSizePercent = percent
+                                applyRuntimeSettings()
+                            },
+                        ),
+                    )
+                }
+                add(
+                    Row.Toggle(
+                        titleRes = R.string.settings_accessibility_zoom_title,
+                        summaryRes = R.string.settings_accessibility_zoom_summary,
+                        checked = { settings.zoomOnAllWebsites },
+                        onChange = { enabled ->
+                            settings.zoomOnAllWebsites = enabled
+                            applyRuntimeSettings()
+                        },
+                    ),
+                )
+            }
+        }
 
     private fun buildExternalLinksScreen(): Screen = Screen(R.string.settings_open_in_app_title) {
         ExternalLinkPolicy.entries.map { policy ->
@@ -1060,5 +1199,12 @@ class SettingsActivity : OxideActivity() {
         ) : Row()
 
         class Info(val titleRes: Int, val value: CharSequence) : Row()
+
+        class Slider(
+            val titleRes: Int,
+            val summaryRes: Int?,
+            val value: () -> Int,
+            val onChange: (Int) -> Unit,
+        ) : Row()
     }
 }
