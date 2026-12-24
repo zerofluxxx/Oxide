@@ -25,6 +25,9 @@ class OxideApplication : Application() {
      */
     var tabsRestored: Boolean = false
 
+    /** Set by the live MainActivity so the notification action can close private tabs. */
+    var closePrivateTabs: (() -> Unit)? = null
+
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(LocaleHelper.wrap(base))
     }

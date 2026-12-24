@@ -31,7 +31,7 @@ object UrlUtils {
             return scheme + input
         }
 
-        return searchEngine.searchUrl + URLEncoder.encode(input, "UTF-8")
+        return searchEngine.urlForQuery(URLEncoder.encode(input, "UTF-8"))
     }
 
     /** "example.com/path" yes, "hello world" no. */

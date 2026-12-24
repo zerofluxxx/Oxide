@@ -36,6 +36,9 @@
         <receiver
             android:name=".DownloadActionReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".PrivateTabsActionReceiver"
+            android:exported="false" />
         <activity
             android:name=".SettingsActivity"
             android:exported="false"

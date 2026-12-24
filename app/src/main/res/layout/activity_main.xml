@@ -31,28 +31,48 @@
                 android:padding="10dp"
                 android:src="@drawable/ic_home" />
 
-            <EditText
-                android:id="@+id/address_bar"
+            <LinearLayout
+                android:id="@+id/address_bar_box"
                 android:layout_width="0dp"
                 android:layout_height="@dimen/address_bar_height"
                 android:layout_marginStart="2dp"
                 android:layout_marginEnd="2dp"
                 android:layout_weight="1"
-                android:autofillHints=""
                 android:background="@drawable/bg_address_bar"
                 android:gravity="center_vertical"
-                android:hint="@string/address_bar_hint"
-                android:imeOptions="actionGo"
-                android:importantForAutofill="no"
-                android:inputType="textUri"
-                android:maxLines="1"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:selectAllOnFocus="true"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_secondary"
-                android:textSize="14sp"
-                android:visibility="gone" />
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <ImageButton
+                    android:id="@+id/address_search_engine"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="4dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/settings_search_engine_title"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter" />
+
+                <EditText
+                    android:id="@+id/address_bar"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:autofillHints=""
+                    android:background="@null"
+                    android:gravity="center_vertical"
+                    android:hint="@string/address_bar_hint"
+                    android:imeOptions="actionGo"
+                    android:importantForAutofill="no"
+                    android:inputType="textUri"
+                    android:maxLines="1"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="14dp"
+                    android:selectAllOnFocus="true"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_secondary"
+                    android:textSize="14sp" />
+            </LinearLayout>
 
             <Space
                 android:id="@+id/toolbar_spacer"
@@ -134,24 +154,44 @@
                 android:paddingEnd="16dp"
                 android:visibility="gone">
 
-                <EditText
-                    android:id="@+id/home_search"
+                <LinearLayout
+                    android:id="@+id/home_search_box"
                     android:layout_width="match_parent"
                     android:layout_height="@dimen/home_search_height"
-                    android:autofillHints=""
                     android:background="@drawable/bg_home_search"
                     android:gravity="center_vertical"
-                    android:hint="@string/address_bar_hint"
-                    android:imeOptions="actionGo"
-                    android:importantForAutofill="no"
-                    android:inputType="textUri"
-                    android:maxLines="1"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp"
-                    android:selectAllOnFocus="true"
-                    android:textColor="@color/text_primary"
-                    android:textColorHint="@color/text_secondary"
-                    android:textSize="15sp" />
+                    android:orientation="horizontal">
+
+                    <ImageButton
+                        android:id="@+id/home_search_engine"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="6dp"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/settings_search_engine_title"
+                        android:padding="7dp"
+                        android:scaleType="fitCenter" />
+
+                    <EditText
+                        android:id="@+id/home_search"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:autofillHints=""
+                        android:background="@null"
+                        android:gravity="center_vertical"
+                        android:hint="@string/address_bar_hint"
+                        android:imeOptions="actionGo"
+                        android:importantForAutofill="no"
+                        android:inputType="textUri"
+                        android:maxLines="1"
+                        android:paddingStart="6dp"
+                        android:paddingEnd="18dp"
+                        android:selectAllOnFocus="true"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_secondary"
+                        android:textSize="15sp" />
+                </LinearLayout>
             </LinearLayout>
 
             <LinearLayout
@@ -255,15 +295,15 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_tray_ripple"
                 android:clickable="true"
+                android:contentDescription="@string/segment_private"
                 android:focusable="true"
                 android:orientation="vertical"
                 android:paddingTop="8dp">
 
                 <LinearLayout
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:gravity="center_vertical"
+                    android:gravity="center"
                     android:orientation="horizontal">
 
                     <ImageView
@@ -272,15 +312,6 @@
                         android:layout_height="22dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_mask" />
-
-                    <TextView
-                        android:id="@+id/segment_private_label"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:text="@string/segment_private"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <View
@@ -301,15 +332,15 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_tray_ripple"
                 android:clickable="true"
+                android:contentDescription="@string/segment_normal"
                 android:focusable="true"
                 android:orientation="vertical"
                 android:paddingTop="8dp">
 
                 <LinearLayout
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center_horizontal"
-                    android:gravity="center_vertical"
+                    android:gravity="center"
                     android:orientation="horizontal">
 
                     <TextView
@@ -323,15 +354,6 @@
                         android:textColor="@color/text_secondary"
                         android:textSize="11sp"
                         android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/segment_normal_label"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:text="@string/segment_normal"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp" />
                 </LinearLayout>
 
                 <View

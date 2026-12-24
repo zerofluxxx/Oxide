@@ -108,11 +108,15 @@ class MainActivity : OxideActivity() {
     private lateinit var toolbar: View
     private lateinit var content: View
     private lateinit var addressBar: EditText
+    private lateinit var addressBarBox: View
+    private lateinit var addressSearchEngine: ImageButton
     private lateinit var homeButton: ImageButton
     private lateinit var toolbarMenu: ImageButton
     private lateinit var toolbarSpacer: View
     private lateinit var homePage: View
+    private lateinit var homeSearchBox: View
     private lateinit var homeSearch: EditText
+    private lateinit var homeSearchEngine: ImageButton
     private lateinit var progressBar: ProgressBar
     private lateinit var geckoView: GeckoView
     private lateinit var tabCountButton: TextView
@@ -121,8 +125,6 @@ class MainActivity : OxideActivity() {
     private lateinit var segmentPrivate: View
     private lateinit var segmentNormal: View
     private lateinit var segmentPrivateIcon: ImageView
-    private lateinit var segmentPrivateLabel: TextView
-    private lateinit var segmentNormalLabel: TextView
     private lateinit var segmentNormalCount: TextView
     private lateinit var segmentPrivateIndicator: View
     private lateinit var segmentNormalIndicator: View
@@ -150,6 +152,7 @@ class MainActivity : OxideActivity() {
     private lateinit var prefs: SharedPreferences
     private lateinit var settings: SettingsStore
     private var browserMenu: BrowserMenu? = null
+    private var searchEngineMenu: SearchEngineMenu? = null
     private var appliedTrackingProtection: TrackingProtection? = null
     private var extensionActiveSession: GeckoSession? = null
 
@@ -201,6 +204,8 @@ class MainActivity : OxideActivity() {
     private var currentTab: BrowserTab? = null
     private var nextTabId = 1L
     private var showingPrivate = false
+    private var privateTabsNotificationRequested = false
+    private val closePrivateTabsHandler: () -> Unit = { closePrivateTabs() }
 
     private var panelState = PanelState.HIDDEN
     private var panelToken = 0
@@ -236,11 +241,15 @@ class MainActivity : OxideActivity() {
         toolbar = findViewById(R.id.toolbar)
         content = findViewById(R.id.content)
         addressBar = findViewById(R.id.address_bar)
+        addressBarBox = findViewById(R.id.address_bar_box)
+        addressSearchEngine = findViewById(R.id.address_search_engine)
         homeButton = findViewById(R.id.home_button)
         toolbarMenu = findViewById(R.id.toolbar_menu)
         toolbarSpacer = findViewById(R.id.toolbar_spacer)
         homePage = findViewById(R.id.home_page)
+        homeSearchBox = findViewById(R.id.home_search_box)
         homeSearch = findViewById(R.id.home_search)
+        homeSearchEngine = findViewById(R.id.home_search_engine)
         progressBar = findViewById(R.id.progress)
         geckoView = findViewById(R.id.geckoview)
         tabCountButton = findViewById(R.id.tab_count)
@@ -249,8 +258,6 @@ class MainActivity : OxideActivity() {
         segmentPrivate = findViewById(R.id.segment_private)
         segmentNormal = findViewById(R.id.segment_normal)
         segmentPrivateIcon = findViewById(R.id.segment_private_icon)
-        segmentPrivateLabel = findViewById(R.id.segment_private_label)
-        segmentNormalLabel = findViewById(R.id.segment_normal_label)
         segmentNormalCount = findViewById(R.id.segment_normal_count)
         segmentPrivateIndicator = findViewById(R.id.segment_private_indicator)
         segmentNormalIndicator = findViewById(R.id.segment_normal_indicator)
@@ -274,6 +281,13 @@ class MainActivity : OxideActivity() {
 
         setupAddressInput(addressBar)
         setupAddressInput(homeSearch)
+        addressSearchEngine.setOnClickListener {
+            showSearchEngineMenu(addressBarBox, addressBar)
+        }
+        homeSearchEngine.setOnClickListener {
+            showSearchEngineMenu(homeSearchBox, homeSearch)
+        }
+        updateSearchEngineButtons()
         setupFindBar()
 
         tabAdapter = TabAdapter()
@@ -291,6 +305,8 @@ class MainActivity : OxideActivity() {
         segmentPrivate.setOnClickListener { setSegment(privateSegment = true) }
         segmentNormal.setOnClickListener { setSegment(privateSegment = false) }
 
+        (application as? OxideApplication)?.closePrivateTabs = closePrivateTabsHandler
+
         maybeClearThenRestore {
             refreshChrome()
             refreshTabsUi()
@@ -306,6 +322,9 @@ class MainActivity : OxideActivity() {
         super.onResume()
         downloadController.ensureRunning()
         syncTrackingProtection()
+        if (::addressSearchEngine.isInitialized) {
+            updateSearchEngineButtons()
+        }
     }
 
     private fun syncTrackingProtection() {
@@ -376,6 +395,13 @@ class MainActivity : OxideActivity() {
         handleViewIntent(intent)
     }
 
+    private fun closePrivateTabs() {
+        for (tab in tabs.filter { it.isPrivate }) {
+            closeTab(tab)
+        }
+        syncPrivateTabsNotification()
+    }
+
     /** Opens a URL handed to Oxide because it is (or was chosen as) the browser. */
     private fun handleViewIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) {
@@ -433,6 +459,12 @@ class MainActivity : OxideActivity() {
         }
         tabs.clear()
         currentTab = null
+        PrivateTabsNotification.cancel(this)
+        (application as? OxideApplication)?.let { app ->
+            if (app.closePrivateTabs === closePrivateTabsHandler) {
+                app.closePrivateTabs = null
+            }
+        }
         super.onDestroy()
     }
 
@@ -646,14 +678,16 @@ class MainActivity : OxideActivity() {
         // Closing a tab always closes its GeckoSession.
         tab.session.close()
 
+        if (tabs.isEmpty()) {
+            val replacement = buildTab(isPrivate = false, openedFromLink = false, openerId = null)
+            tabs.add(replacement)
+            selectTab(replacement)
+            hideTabPanel()
+        }
+
         refreshChrome()
         refreshTabsUi()
         schedulePersist()
-
-        if (tabs.isEmpty()) {
-            persistTabs()
-            finish()
-        }
     }
 
     private fun attachDelegates(tab: BrowserTab) {
@@ -1728,6 +1762,22 @@ class MainActivity : OxideActivity() {
         updateSegmentUi()
         tabAdapter.submit()
         tabEmpty.visibility = if (tabAdapter.itemCount == 0) View.VISIBLE else View.GONE
+        syncPrivateTabsNotification()
+    }
+
+    private fun syncPrivateTabsNotification() {
+        val privateCount = tabs.count { it.isPrivate }
+        if (privateCount == 0) {
+            PrivateTabsNotification.cancel(this)
+            return
+        }
+        if (!privateTabsNotificationRequested) {
+            privateTabsNotificationRequested = true
+            requestSystemPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS)) {
+                syncPrivateTabsNotification()
+            }
+        }
+        PrivateTabsNotification.show(this)
     }
 
     private fun updateSegmentUi() {
@@ -1736,8 +1786,6 @@ class MainActivity : OxideActivity() {
         segmentPrivateIndicator.visibility = if (showingPrivate) View.VISIBLE else View.INVISIBLE
         segmentNormalIndicator.visibility = if (showingPrivate) View.INVISIBLE else View.VISIBLE
         segmentPrivateIcon.imageTintList = ColorStateList.valueOf(if (showingPrivate) active else inactive)
-        segmentPrivateLabel.setTextColor(if (showingPrivate) active else inactive)
-        segmentNormalLabel.setTextColor(if (showingPrivate) inactive else active)
         segmentNormalCount.setTextColor(if (showingPrivate) inactive else active)
         segmentNormalCount.backgroundTintList = ColorStateList.valueOf(if (showingPrivate) inactive else active)
     }
@@ -1831,7 +1879,7 @@ class MainActivity : OxideActivity() {
         val tab = currentTab
         val home = tab == null || tab.isHome
         homePage.visibility = if (home) View.VISIBLE else View.GONE
-        addressBar.visibility = if (home) View.GONE else View.VISIBLE
+        addressBarBox.visibility = if (home) View.GONE else View.VISIBLE
         toolbarSpacer.visibility = if (home) View.VISIBLE else View.GONE
 
         val private = tab?.isPrivate == true
@@ -1839,8 +1887,8 @@ class MainActivity : OxideActivity() {
         val fieldColor = ColorStateList.valueOf(
             ContextCompat.getColor(this, if (private) R.color.private_address_bar else R.color.address_bar_bg),
         )
-        addressBar.backgroundTintList = fieldColor
-        homeSearch.backgroundTintList = fieldColor
+        addressBarBox.backgroundTintList = fieldColor
+        homeSearchBox.backgroundTintList = fieldColor
         if (!addressBar.hasFocus()) {
             addressBar.setText(if (tab == null || tab.isHome) "" else tab.url)
         }
@@ -2290,6 +2338,76 @@ class MainActivity : OxideActivity() {
     }
 
     private fun currentSearchEngine(): SearchEngine = settings.searchEngine
+
+    private fun updateSearchEngineButtons() {
+        val engine = currentSearchEngine()
+        val description = getString(R.string.search_engine_set, engine.label(this))
+        for (button in listOf(addressSearchEngine, homeSearchEngine)) {
+            button.contentDescription = description
+            val iconRes = engine.iconRes
+            if (iconRes != null) {
+                button.tag = ""
+                button.setImageResource(iconRes)
+            } else {
+                FaviconLoader.load(
+                    button,
+                    engine.searchUrl,
+                    false,
+                    R.drawable.ic_globe,
+                    monochrome = true,
+                )
+            }
+            button.imageTintList = ContextCompat.getColorStateList(this, R.color.icon_tint)
+        }
+        if (engine.isCustom) {
+            root.post { runtime }
+        }
+    }
+
+    private fun showSearchEngineMenu(anchor: View, input: EditText) {
+        searchEngineMenu?.let {
+            searchEngineMenu = null
+            it.dismiss()
+        }
+        val hadFocus = input.hasFocus()
+        val selectionStart = input.selectionStart.coerceAtLeast(0)
+        val selectionEnd = input.selectionEnd.coerceAtLeast(0)
+        var menuRef: SearchEngineMenu? = null
+        val menu = SearchEngineMenu(
+            context = this,
+            onSelected = { engine ->
+                settings.searchEngine = engine
+                updateSearchEngineButtons()
+            },
+            onDismissed = {
+                if (searchEngineMenu === menuRef) {
+                    searchEngineMenu = null
+                    if (hadFocus) {
+                        input.post {
+                            if (isFinishing || isDestroyed || !input.isShown) {
+                                return@post
+                            }
+                            input.requestFocus()
+                            val length = input.text.length
+                            input.setSelection(
+                                selectionStart.coerceIn(0, length),
+                                selectionEnd.coerceIn(0, length),
+                            )
+                            getSystemService(InputMethodManager::class.java)
+                                ?.showSoftInput(input, 0)
+                        }
+                    }
+                }
+            },
+        )
+        menuRef = menu
+        searchEngineMenu = menu
+        val engines = settings.searchEngines
+        if (engines.any { it.isCustom }) {
+            root.post { runtime }
+        }
+        menu.show(anchor, engines, currentSearchEngine())
+    }
 
     private fun openSettings() {
         startActivity(Intent(this, SettingsActivity::class.java))

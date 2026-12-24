@@ -2,6 +2,8 @@ plugins {
     id("com.android.application")
 }
 
+val appVersionName = "1.0.0"
+
 android {
     namespace = "com.oxide.browser"
     compileSdk = 37
@@ -13,7 +15,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = appVersionName
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -22,7 +24,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
 
@@ -42,6 +45,10 @@ dependencies {
     testImplementation("org.json:json:20240303")
 }
 
+base {
+    archivesName.set("Oxide browser")
+}
+
 android {
     signingConfigs {
         create("release") {
@@ -59,4 +66,21 @@ android {
     packaging {
         jniLibs { useLegacyPackaging = true }
     }
+}
+
+tasks.register("renameReleaseApk") {
+    doLast {
+        val dir = layout.buildDirectory.dir("outputs/apk/release").get().asFile
+        val source = dir.resolve("Oxide browser-release.apk")
+        if (source.exists()) {
+            source.copyTo(
+                dir.resolve("Oxide browser-$appVersionName-release.apk"),
+                overwrite = true,
+            )
+        }
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy("renameReleaseApk")
 }

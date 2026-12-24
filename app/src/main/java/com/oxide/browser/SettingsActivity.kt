@@ -360,13 +360,16 @@ class SettingsActivity : OxideActivity() {
         return row
     }
 
-    private fun textColumn(titleRes: Int, subtitle: CharSequence?, subtitleColor: Int): LinearLayout {
+    private fun textColumn(titleRes: Int, subtitle: CharSequence?, subtitleColor: Int): LinearLayout =
+        textColumn(getString(titleRes), subtitle, subtitleColor)
+
+    private fun textColumn(titleText: CharSequence, subtitle: CharSequence?, subtitleColor: Int): LinearLayout {
         val column = LinearLayout(this)
         column.orientation = LinearLayout.VERTICAL
         column.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
 
         val title = TextView(this)
-        title.setText(titleRes)
+        title.text = titleText
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         title.setTextColor(color(R.color.text_primary))
         title.maxLines = 1
@@ -435,13 +438,49 @@ class SettingsActivity : OxideActivity() {
 
     private fun buildChoiceRow(row: Row.Choice): View {
         val view = baseRow(clickable = true)
+        if (row.iconRes != null || row.iconUrl != null) {
+            val icon = ImageView(this)
+            if (row.iconRes != null) {
+                icon.setImageResource(row.iconRes)
+            } else if (row.iconUrl != null) {
+                FaviconLoader.load(icon, row.iconUrl, false, R.drawable.ic_globe, monochrome = true)
+            }
+            icon.imageTintList = ContextCompat.getColorStateList(this, R.color.icon_tint)
+            val size = dp(24)
+            icon.layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                marginEnd = dp(16)
+            }
+            icon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            view.addView(icon)
+        }
         view.addView(
             textColumn(
-                row.titleRes,
+                row.titleText ?: getString(row.titleRes ?: error("choice row needs a title")),
                 row.summaryRes?.let(::getString),
                 color(R.color.text_secondary),
             ),
         )
+        val remove = row.onRemove?.let { onRemove ->
+            ImageView(this).apply {
+                setImageResource(R.drawable.ic_delete)
+                imageTintList = ColorStateList.valueOf(color(R.color.text_secondary))
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                    marginStart = dp(4)
+                }
+                contentDescription = getString(
+                    R.string.search_engine_remove_description,
+                    row.titleText ?: row.titleRes?.let(::getString),
+                )
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onRemove() }
+            }
+        }
+        if (remove != null) {
+            view.addView(remove)
+        }
         val check = ImageView(this)
         check.setImageResource(R.drawable.ic_check)
         check.imageTintList = ColorStateList.valueOf(color(R.color.accent))
@@ -588,7 +627,7 @@ class SettingsActivity : OxideActivity() {
             add(
                 Row.Value(
                     titleRes = R.string.settings_search_title,
-                    value = { getString(settings.searchEngine.labelRes) },
+                    value = { settings.searchEngine.label(this@SettingsActivity) },
                     onClick = { push(buildSearchEngineScreen()) },
                 ),
             )
@@ -1058,16 +1097,95 @@ class SettingsActivity : OxideActivity() {
     }
 
     private fun buildSearchEngineScreen(): Screen = Screen(R.string.settings_search_engine_title) {
-        SearchEngine.entries.map { engine ->
-            Row.Choice(
-                titleRes = engine.labelRes,
-                selected = settings.searchEngine == engine,
-                onClick = {
-                    settings.searchEngine = engine
-                    popAndRefresh()
-                },
+        val engines = settings.searchEngines
+        if (engines.any { it.isCustom }) {
+            window.decorView.post { (application as OxideApplication).runtime }
+        }
+        buildList {
+            for (engine in engines) {
+                add(
+                    Row.Choice(
+                        titleText = engine.label(this@SettingsActivity),
+                        selected = settings.searchEngine == engine,
+                        iconRes = engine.iconRes,
+                        iconUrl = if (engine.isCustom) engine.searchUrl else null,
+                        onRemove = if (engines.size > 1) {
+                            { confirmRemoveSearchEngine(engine) }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            settings.searchEngine = engine
+                            popAndRefresh()
+                        },
+                    ),
+                )
+            }
+            add(
+                Row.Action(
+                    titleRes = R.string.search_engine_add_custom,
+                    onClick = { showCustomSearchEngineDialog() },
+                ),
             )
         }
+    }
+
+    private fun confirmRemoveSearchEngine(engine: SearchEngine) {
+        OxideDialog(this)
+            .setTitle(getString(R.string.search_engine_remove_title, engine.label(this)))
+            .setMessage(R.string.search_engine_remove_message)
+            .setNegativeButton(android.R.string.cancel)
+            .setPositiveButton(R.string.search_engine_remove, destructive = true) {
+                settings.removeSearchEngine(engine)
+                render()
+            }
+            .show()
+    }
+
+    private fun showCustomSearchEngineDialog() {
+        val nameInput = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            hint = getString(R.string.search_engine_custom_name_hint)
+            setSingleLine(true)
+            setTextColor(color(R.color.text_primary))
+            setHintTextColor(color(R.color.text_secondary))
+        }
+        val urlInput = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            hint = getString(R.string.search_engine_custom_url_hint)
+            setSingleLine(true)
+            setTextColor(color(R.color.text_primary))
+            setHintTextColor(color(R.color.text_secondary))
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(nameInput)
+            addView(urlInput)
+        }
+        val dialog = OxideDialog(this)
+            .setTitle(R.string.search_engine_custom_title)
+            .setView(container)
+            .setNegativeButton(android.R.string.cancel)
+        dialog.setPositiveButton(android.R.string.ok, dismissOnClick = false) {
+            val engine = settings.addCustomSearchEngine(
+                nameInput.text.toString(),
+                urlInput.text.toString(),
+            )
+            if (engine == null) {
+                Toast.makeText(
+                    this,
+                    R.string.search_engine_custom_invalid,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                dialog.dismiss()
+                render()
+            }
+        }
+        dialog.show()
     }
 
     private fun buildTabCloseScreen(): Screen = Screen(R.string.settings_tabs_auto_close) {
@@ -1181,10 +1299,14 @@ class SettingsActivity : OxideActivity() {
         ) : Row()
 
         class Choice(
-            val titleRes: Int,
             val selected: Boolean,
             val onClick: () -> Unit,
+            val titleRes: Int? = null,
+            val titleText: CharSequence? = null,
             val summaryRes: Int? = null,
+            val iconRes: Int? = null,
+            val iconUrl: String? = null,
+            val onRemove: (() -> Unit)? = null,
         ) : Row()
 
         class Action(

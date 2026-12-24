@@ -19,12 +19,13 @@
     <string name="new_private_tab">Tab private</string>
     <string name="action_close_tab">Tutup tab</string>
     <string name="private_badge">Private</string>
+
+    <string name="segment_private">Private</string>
+    <string name="segment_normal">Normal</string>
     <string name="private_banner">Mode private · halaman ini tidak disimpan</string>
     <string name="untitled_page">Halaman tanpa judul</string>
     <string name="home_tab_title">Halaman awal</string>
 
-    <string name="segment_private">Private</string>
-    <string name="segment_normal">Normal</string>
     <string name="action_tab_menu">Menu tab</string>
     <string name="close_all_tabs">Tutup semua tab</string>
     <string name="action_new_tab_tray">Tab baru</string>
@@ -65,6 +66,15 @@
     <string name="search_engine_google">Google</string>
     <string name="search_engine_bing">Bing</string>
     <string name="search_engine_brave">Brave Search</string>
+    <string name="search_engine_add_custom">Tambah mesin pencari kustom</string>
+    <string name="search_engine_custom_title">Mesin pencari kustom</string>
+    <string name="search_engine_custom_name_hint">Nama</string>
+    <string name="search_engine_custom_url_hint">https://example.com/search?q=%s</string>
+    <string name="search_engine_custom_invalid">Masukkan nama dan URL http(s) yang valid berisi %s</string>
+    <string name="search_engine_remove">Hapus</string>
+    <string name="search_engine_remove_title">Hapus %1$s?</string>
+    <string name="search_engine_remove_description">Hapus %1$s</string>
+    <string name="search_engine_remove_message">Mesin pencari ini akan dihapus dari perangkat ini.</string>
 
     <string name="history_title">History</string>
     <string name="bookmarks_title">Bookmark</string>
@@ -317,6 +327,10 @@
 
     <string name="notification_channel_name">Notifikasi web</string>
     <string name="notification_channel_description">Notifikasi dari situs web</string>
+    <string name="private_tabs_notification_channel_name">Tab private</string>
+    <string name="private_tabs_notification_channel_description">Ditampilkan saat tab private terbuka</string>
+    <string name="private_tabs_notification_title">Tab private terbuka</string>
+    <string name="private_tabs_notification_text">Ketuk untuk menutup tab private</string>
     <string name="download_notification_channel_name">Unduhan</string>
     <string name="download_notification_channel_description">Unduhan file</string>
     <string name="download_notification_size">%1$s / %2$s</string>

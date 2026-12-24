@@ -29,8 +29,58 @@ class SettingsStore(context: Context) {
     }
 
     var searchEngine: SearchEngine
-        get() = SearchEngine.fromId(prefs.getString(KEY_SEARCH_ENGINE, null))
+        get() {
+            val id = prefs.getString(KEY_SEARCH_ENGINE, null)
+            val available = searchEngines
+            return available.firstOrNull { it.id == id }
+                ?: available.firstOrNull()
+                ?: SearchEngine.DEFAULT
+        }
         set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value.id).apply()
+
+    val searchEngines: List<SearchEngine>
+        get() = SearchEngine.entries.filterNot { it.id in removedSearchEngineIds } +
+            customSearchEngines
+
+    private var removedSearchEngineIds: Set<String>
+        get() = prefs.getStringSet(KEY_REMOVED_SEARCH_ENGINES, null)?.toSet() ?: emptySet()
+        set(value) {
+            prefs.edit()
+                .putStringSet(KEY_REMOVED_SEARCH_ENGINES, value.toHashSet())
+                .apply()
+        }
+
+    var customSearchEngines: List<SearchEngine>
+        get() = CustomSearchEngineCodec.decode(prefs.getString(KEY_CUSTOM_SEARCH_ENGINES, null))
+        set(value) {
+            prefs.edit()
+                .putString(KEY_CUSTOM_SEARCH_ENGINES, CustomSearchEngineCodec.encode(value))
+                .apply()
+        }
+
+    fun addCustomSearchEngine(label: String, searchUrl: String): SearchEngine? {
+        val engine = SearchEngine.custom(label, searchUrl) ?: return null
+        customSearchEngines = customSearchEngines + engine
+        searchEngine = engine
+        return engine
+    }
+
+    fun removeSearchEngine(engine: SearchEngine): Boolean {
+        val remaining = searchEngines.filterNot { it.id == engine.id }
+        if (remaining.isEmpty()) {
+            return false
+        }
+        if (engine.isCustom) {
+            customSearchEngines = customSearchEngines.filterNot { it.id == engine.id }
+        } else {
+            removedSearchEngineIds = removedSearchEngineIds + engine.id
+        }
+        if (prefs.getString(KEY_SEARCH_ENGINE, null) == engine.id) {
+            searchEngine = remaining.firstOrNull { it.id == SearchEngine.DEFAULT.id }
+                ?: remaining.first()
+        }
+        return true
+    }
 
     var tabClosePolicy: TabClosePolicy
         get() = TabClosePolicy.fromId(prefs.getString(KEY_TAB_CLOSE_POLICY, null))
@@ -143,6 +193,8 @@ class SettingsStore(context: Context) {
         const val LEGACY_PREFS_NAME = "oxide_tabs"
 
         const val KEY_SEARCH_ENGINE = "search_engine"
+        const val KEY_CUSTOM_SEARCH_ENGINES = "custom_search_engines"
+        const val KEY_REMOVED_SEARCH_ENGINES = "removed_search_engines"
         const val KEY_TAB_CLOSE_POLICY = "tab_close_policy"
         const val KEY_START_PAGE_MODE = "start_page_mode"
         const val KEY_LANGUAGE = "language"

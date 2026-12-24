@@ -19,12 +19,13 @@
     <string name="new_private_tab">Private tab</string>
     <string name="action_close_tab">Close tab</string>
     <string name="private_badge">Private</string>
+
+    <string name="segment_private">Private</string>
+    <string name="segment_normal">Normal</string>
     <string name="private_banner">Private mode · this page is not saved</string>
     <string name="untitled_page">Untitled page</string>
     <string name="home_tab_title">Home</string>
 
-    <string name="segment_private">Private</string>
-    <string name="segment_normal">Normal</string>
     <string name="action_tab_menu">Tab menu</string>
     <string name="close_all_tabs">Close all tabs</string>
     <string name="action_new_tab_tray">New tab</string>
@@ -65,6 +66,15 @@
     <string name="search_engine_google">Google</string>
     <string name="search_engine_bing">Bing</string>
     <string name="search_engine_brave">Brave Search</string>
+    <string name="search_engine_add_custom">Add custom search engine</string>
+    <string name="search_engine_custom_title">Custom search engine</string>
+    <string name="search_engine_custom_name_hint">Name</string>
+    <string name="search_engine_custom_url_hint">https://example.com/search?q=%s</string>
+    <string name="search_engine_custom_invalid">Enter a name and an http(s) URL containing %s</string>
+    <string name="search_engine_remove">Remove</string>
+    <string name="search_engine_remove_title">Remove %1$s?</string>
+    <string name="search_engine_remove_description">Remove %1$s</string>
+    <string name="search_engine_remove_message">This search engine will be removed from this device.</string>
 
     <string name="history_title">History</string>
     <string name="bookmarks_title">Bookmarks</string>
@@ -317,6 +327,10 @@
 
     <string name="notification_channel_name">Web notifications</string>
     <string name="notification_channel_description">Notifications from websites</string>
+    <string name="private_tabs_notification_channel_name">Private tabs</string>
+    <string name="private_tabs_notification_channel_description">Shown while private tabs are open</string>
+    <string name="private_tabs_notification_title">Private tabs open</string>
+    <string name="private_tabs_notification_text">Tap to close private tabs</string>
     <string name="download_notification_channel_name">Downloads</string>
     <string name="download_notification_channel_description">File downloads</string>
     <string name="download_notification_size">%1$s / %2$s</string>
