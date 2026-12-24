@@ -52,6 +52,14 @@ class SettingsStore(context: Context) {
         get() = DohProvider.fromId(prefs.getString(KEY_DOH_PROVIDER, null))
         set(value) = prefs.edit().putString(KEY_DOH_PROVIDER, value.id).apply()
 
+    var webrtcIpHandlingPolicy: WebRtcIpHandlingPolicy
+        get() = WebRtcIpHandlingPolicy.fromId(
+            prefs.getString(KEY_WEBRTC_IP_HANDLING_POLICY, null),
+        )
+        set(value) = prefs.edit()
+            .putString(KEY_WEBRTC_IP_HANDLING_POLICY, value.id)
+            .apply()
+
     var dohProtection: DohProtection
         get() {
             prefs.getString(KEY_DOH_PROTECTION, null)?.let { return DohProtection.fromId(it) }
@@ -128,6 +136,7 @@ class SettingsStore(context: Context) {
         const val KEY_LANGUAGE = "language"
         const val KEY_HTTPS_ONLY = "https_only_mode"
         const val KEY_DOH_PROVIDER = "doh_provider"
+        const val KEY_WEBRTC_IP_HANDLING_POLICY = "webrtc_ip_handling_policy"
         const val KEY_DOH_PROTECTION = "doh_protection"
         const val KEY_DOH_CUSTOM_URI = "doh_custom_uri"
         const val KEY_TRACKING_PROTECTION = "tracking_protection"

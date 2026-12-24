@@ -99,6 +99,63 @@ class SettingsModelsTest {
     }
 
     @Test
+    fun privacyHardeningDisablesTelemetryAndBackgroundConnections() {
+        val booleans = PrivacyHardening.booleanPrefs
+        assertEquals(false, booleans["toolkit.telemetry.enabled"])
+        assertEquals(false, booleans["datareporting.healthreport.uploadEnabled"])
+        assertEquals(false, booleans["datareporting.policy.dataSubmissionEnabled"])
+        assertEquals(false, booleans["app.shield.optoutstudies.enabled"])
+        assertEquals(false, booleans["app.normandy.enabled"])
+        assertEquals(false, booleans["browser.tabs.crashReporting.sendReport"])
+        assertEquals(false, booleans["network.captive-portal-service.enabled"])
+        assertEquals(false, booleans["network.predictor.enabled"])
+        assertEquals(true, booleans["network.dns.disablePrefetch"])
+        assertEquals(0, PrivacyHardening.intPrefs["network.http.speculative-parallel-limit"])
+    }
+
+    @Test
+    fun webrtcIpHandlingPolicyMapsToFirefoxPrefs() {
+        assertEquals(WebRtcIpHandlingPolicy.DEFAULT, WebRtcIpHandlingPolicy.fromId(null))
+        assertEquals(WebRtcIpHandlingPolicy.DEFAULT, WebRtcIpHandlingPolicy.fromId("nonsense"))
+        assertEquals(
+            WebRtcIpHandlingPolicy.DISABLE_NON_PROXIED_UDP,
+            WebRtcIpHandlingPolicy.fromId("disable_non_proxied_udp"),
+        )
+        assertEquals(
+            mapOf(
+                "media.peerconnection.ice.default_address_only" to false,
+                "media.peerconnection.ice.no_host" to false,
+                "media.peerconnection.ice.proxy_only_if_behind_proxy" to false,
+            ),
+            WebRtcIpHandlingPolicy.DEFAULT.prefs,
+        )
+        assertEquals(
+            mapOf(
+                "media.peerconnection.ice.default_address_only" to true,
+                "media.peerconnection.ice.no_host" to false,
+                "media.peerconnection.ice.proxy_only_if_behind_proxy" to false,
+            ),
+            WebRtcIpHandlingPolicy.DEFAULT_PUBLIC_AND_PRIVATE_INTERFACES.prefs,
+        )
+        assertEquals(
+            mapOf(
+                "media.peerconnection.ice.default_address_only" to true,
+                "media.peerconnection.ice.no_host" to true,
+                "media.peerconnection.ice.proxy_only_if_behind_proxy" to false,
+            ),
+            WebRtcIpHandlingPolicy.DEFAULT_PUBLIC_INTERFACE_ONLY.prefs,
+        )
+        assertEquals(
+            mapOf(
+                "media.peerconnection.ice.default_address_only" to true,
+                "media.peerconnection.ice.no_host" to true,
+                "media.peerconnection.ice.proxy_only_if_behind_proxy" to true,
+            ),
+            WebRtcIpHandlingPolicy.DISABLE_NON_PROXIED_UDP.prefs,
+        )
+    }
+
+    @Test
     fun dohProtectionMapsToTrrModes() {
         assertEquals(DohProtection.OFF, DohProtection.fromId(null))
         assertEquals(DohProtection.OFF, DohProtection.fromId("nonsense"))

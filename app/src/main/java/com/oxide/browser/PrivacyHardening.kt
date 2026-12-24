@@ -1,0 +1,45 @@
+package com.oxide.browser
+
+/**
+ * Gecko prefs that switch off telemetry, studies, crash uploads and
+ * speculative/background connections. Applied to the user branch so they
+ * override GeckoView defaults.
+ *
+ * Kept free of Android and GeckoView types so unit tests can check it.
+ */
+object PrivacyHardening {
+
+    val booleanPrefs: Map<String, Boolean> = mapOf(
+        // Telemetry, studies and crash reporting.
+        "toolkit.telemetry.enabled" to false,
+        "toolkit.telemetry.unified" to false,
+        "toolkit.telemetry.archive.enabled" to false,
+        "datareporting.healthreport.uploadEnabled" to false,
+        "datareporting.policy.dataSubmissionEnabled" to false,
+        "app.shield.optoutstudies.enabled" to false,
+        "app.normandy.enabled" to false,
+        "browser.discovery.enabled" to false,
+        "browser.newtabpage.activity-stream.feeds.telemetry" to false,
+        "browser.newtabpage.activity-stream.telemetry" to false,
+        "browser.ping-centre.telemetry" to false,
+        "browser.crashReports.unsubmittedCheck.enabled" to false,
+        "browser.crashReports.unsubmittedCheck.autoSubmit2" to false,
+        "browser.tabs.crashReporting.sendReport" to false,
+        // Background and speculative network activity.
+        "network.connectivity-service.enabled" to false,
+        "network.captive-portal-service.enabled" to false,
+        "network.predictor.enabled" to false,
+        "network.prefetch-next" to false,
+        "network.dns.disablePrefetch" to true,
+        "browser.urlbar.speculativeConnect.enabled" to false,
+        "browser.send_pings" to false,
+        "extensions.systemAddon.update.enabled" to false,
+        "extensions.getAddons.cache.enabled" to false,
+        "browser.region.update.enabled" to false,
+        "browser.newtabpage.activity-stream.feeds.section.topstories" to false,
+    )
+
+    val intPrefs: Map<String, Int> = mapOf(
+        "network.http.speculative-parallel-limit" to 0,
+    )
+}

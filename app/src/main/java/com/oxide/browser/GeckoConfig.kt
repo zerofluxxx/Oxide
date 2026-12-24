@@ -1,6 +1,8 @@
 package com.oxide.browser
 
 import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.ExperimentalGeckoViewApi
+import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import java.util.Locale
@@ -42,6 +44,31 @@ object GeckoConfig {
         runtime.settings.contentBlocking.setEnhancedTrackingProtectionLevel(
             settings.trackingProtection.etpLevel,
         )
+        applyBooleanPrefs(PrivacyHardening.booleanPrefs)
+        applyIntPrefs(PrivacyHardening.intPrefs)
+        applyBooleanPrefs(settings.webrtcIpHandlingPolicy.prefs)
+    }
+
+    @OptIn(ExperimentalGeckoViewApi::class)
+    private fun applyBooleanPrefs(prefs: Map<String, Boolean>) {
+        for ((pref, value) in prefs) {
+            GeckoPreferenceController.setGeckoPref(
+                pref,
+                value,
+                GeckoPreferenceController.PREF_BRANCH_USER,
+            )
+        }
+    }
+
+    @OptIn(ExperimentalGeckoViewApi::class)
+    private fun applyIntPrefs(prefs: Map<String, Int>) {
+        for ((pref, value) in prefs) {
+            GeckoPreferenceController.setGeckoPref(
+                pref,
+                value,
+                GeckoPreferenceController.PREF_BRANCH_USER,
+            )
+        }
     }
 
     private fun applyDohToBuilder(

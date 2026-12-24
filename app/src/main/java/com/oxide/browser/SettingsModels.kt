@@ -93,6 +93,62 @@ enum class HttpsOnlyMode(val id: String, val labelRes: Int, val geckoValue: Int)
 }
 
 /**
+ * Firefox maps these policies onto three Gecko prefs
+ * (toolkit/components/extensions/parent/ext-privacy.js):
+ * default_address_only, no_host and proxy_only_if_behind_proxy.
+ * GeckoView 162.0.2 has no typed API for them.
+ */
+enum class WebRtcIpHandlingPolicy(
+    val id: String,
+    val labelRes: Int,
+    private val defaultAddressOnly: Boolean,
+    private val noHost: Boolean,
+    private val proxyOnlyIfBehindProxy: Boolean,
+) {
+    DEFAULT(
+        "default",
+        R.string.settings_webrtc_policy_default,
+        false,
+        false,
+        false,
+    ),
+    DEFAULT_PUBLIC_AND_PRIVATE_INTERFACES(
+        "default_public_and_private_interfaces",
+        R.string.settings_webrtc_policy_default_public_and_private,
+        true,
+        false,
+        false,
+    ),
+    DEFAULT_PUBLIC_INTERFACE_ONLY(
+        "default_public_interface_only",
+        R.string.settings_webrtc_policy_default_public_only,
+        true,
+        true,
+        false,
+    ),
+    DISABLE_NON_PROXIED_UDP(
+        "disable_non_proxied_udp",
+        R.string.settings_webrtc_policy_disable_non_proxied_udp,
+        true,
+        true,
+        true,
+    ),
+    ;
+
+    val prefs: Map<String, Boolean>
+        get() = mapOf(
+            "media.peerconnection.ice.default_address_only" to defaultAddressOnly,
+            "media.peerconnection.ice.no_host" to noHost,
+            "media.peerconnection.ice.proxy_only_if_behind_proxy" to proxyOnlyIfBehindProxy,
+        )
+
+    companion object {
+        fun fromId(id: String?): WebRtcIpHandlingPolicy =
+            entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
+/**
  * Firefox-style DoH protection levels. GeckoView 162.0.2 only has three TRR
  * modes, so Default and Increased both mean TRR_MODE_FIRST (2): DoH with the
  * system DNS as fallback. Max means TRR_MODE_ONLY (3), no fallback.

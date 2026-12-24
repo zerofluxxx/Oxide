@@ -545,6 +545,13 @@ class SettingsActivity : OxideActivity() {
             )
             add(
                 Row.Value(
+                    titleRes = R.string.settings_webrtc_policy_title,
+                    value = { getString(settings.webrtcIpHandlingPolicy.labelRes) },
+                    onClick = { push(buildWebRtcPolicyScreen()) },
+                ),
+            )
+            add(
+                Row.Value(
                     titleRes = R.string.settings_doh_title,
                     value = { getString(settings.dohProtection.labelRes) },
                     onClick = { push(buildDohScreen()) },
@@ -666,6 +673,21 @@ class SettingsActivity : OxideActivity() {
             )
         }
     }
+
+    private fun buildWebRtcPolicyScreen(): Screen =
+        Screen(R.string.settings_webrtc_policy_title) {
+            WebRtcIpHandlingPolicy.entries.map { policy ->
+                Row.Choice(
+                    titleRes = policy.labelRes,
+                    selected = settings.webrtcIpHandlingPolicy == policy,
+                    onClick = {
+                        settings.webrtcIpHandlingPolicy = policy
+                        applyRuntimeSettings()
+                        popAndRefresh()
+                    },
+                )
+            }
+        }
 
     private fun buildDohScreen(): Screen = Screen(R.string.settings_doh_title) {
         buildList {

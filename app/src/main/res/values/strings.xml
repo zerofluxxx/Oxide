@@ -126,6 +126,11 @@
     <string name="settings_https_only_off">Off</string>
     <string name="settings_https_only_private">Private tabs only</string>
     <string name="settings_https_only_all">All tabs</string>
+    <string name="settings_webrtc_policy_title">WebRTC IP handling policy</string>
+    <string name="settings_webrtc_policy_default">Default</string>
+    <string name="settings_webrtc_policy_default_public_and_private">Default public and private interfaces</string>
+    <string name="settings_webrtc_policy_default_public_only">Default public interface only</string>
+    <string name="settings_webrtc_policy_disable_non_proxied_udp">Disable non-proxied UDP</string>
     <string name="settings_doh_title">DNS over HTTPS</string>
     <string name="settings_doh_protection_off">Off</string>
     <string name="settings_doh_protection_off_summary">Use the system DNS</string>

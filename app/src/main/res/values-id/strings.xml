@@ -126,6 +126,11 @@
     <string name="settings_https_only_off">Mati</string>
     <string name="settings_https_only_private">Tab private</string>
     <string name="settings_https_only_all">Semua tab</string>
+    <string name="settings_webrtc_policy_title">Kebijakan penanganan IP WebRTC</string>
+    <string name="settings_webrtc_policy_default">Default</string>
+    <string name="settings_webrtc_policy_default_public_and_private">Antarmuka publik dan privat default</string>
+    <string name="settings_webrtc_policy_default_public_only">Hanya antarmuka publik default</string>
+    <string name="settings_webrtc_policy_disable_non_proxied_udp">Nonaktifkan UDP non-proksi</string>
     <string name="settings_doh_title">DNS over HTTPS</string>
     <string name="settings_doh_protection_off">Nonaktif</string>
     <string name="settings_doh_protection_off_summary">Gunakan DNS sistem</string>
