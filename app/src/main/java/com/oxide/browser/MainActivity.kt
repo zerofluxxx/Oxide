@@ -45,6 +45,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.updatePadding
@@ -283,9 +284,7 @@ class MainActivity : OxideActivity() {
         findPrevious = findViewById(R.id.find_previous)
         findNext = findViewById(R.id.find_next)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            applyEdgeToEdgeInsets()
-        }
+        applyEdgeToEdgeInsets()
 
         homeButton.setOnClickListener { goHome() }
         toolbarMenu.setOnClickListener { showBrowserMenu(it) }
@@ -2043,18 +2042,35 @@ class MainActivity : OxideActivity() {
         }
     }
 
+    private fun showHome(private: Boolean) {
+        homePage.visibility = View.VISIBLE
+        geckoView.visibility = View.INVISIBLE
+        privateBanner.setBackgroundResource(android.R.color.transparent)
+        root.setBackgroundResource(
+            if (private) R.drawable.bg_home_glass_private else R.drawable.bg_home_glass,
+        )
+    }
+
+    private fun showWeb() {
+        homePage.visibility = View.GONE
+        geckoView.visibility = View.VISIBLE
+        privateBanner.setBackgroundResource(R.color.private_bg)
+        root.setBackgroundResource(R.color.chrome_bg)
+    }
+
     private fun refreshChrome() {
         val tab = currentTab
         val home = tab == null || tab.isHome
-        homePage.visibility = if (home) View.VISIBLE else View.GONE
+        val private = tab?.isPrivate == true
+        if (home) {
+            showHome(private)
+        } else {
+            showWeb()
+        }
         addressBarBox.visibility = if (home) View.GONE else View.VISIBLE
         toolbarSpacer.visibility = if (home) View.VISIBLE else View.GONE
 
-        val private = tab?.isPrivate == true
         privateBanner.visibility = if (private) View.VISIBLE else View.GONE
-        val homeBg = if (private) R.drawable.bg_home_glass_private else R.drawable.bg_home_glass
-        root.setBackgroundResource(if (home) homeBg else R.color.chrome_bg)
-        homePage.setBackgroundResource(homeBg)
         homeSearchBox.setBackgroundResource(
             if (private) R.drawable.bg_home_search_private else R.drawable.bg_home_search,
         )
@@ -2886,11 +2902,23 @@ class MainActivity : OxideActivity() {
     }
 
     /**
-     * Android 15+ draws the app edge to edge whether we ask or not, so the
-     * toolbar and page have to make room for the system bars and the keyboard.
-     * Older devices still get the classic "fit system windows" layout.
+     * The single full-screen gradient has to reach under the system bars, so
+     * the app draws edge to edge everywhere and the toolbar and page make room
+     * for the system bars and the keyboard through insets.
      */
     private fun applyEdgeToEdgeInsets() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+
         val horizontal = resources.getDimensionPixelSize(R.dimen.toolbar_edge)
         val vertical = resources.getDimensionPixelSize(R.dimen.toolbar_padding_v)
 

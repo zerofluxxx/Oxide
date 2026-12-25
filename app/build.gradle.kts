@@ -6,7 +6,7 @@ plugins {
     id("com.android.application")
 }
 
-val appVersionName = "1.0.0"
+val appVersionName = "1.0.1"
 val geckoViewVersion = "162.0.20261218144139"
 val privacyPrefsDir = layout.buildDirectory.dir("generated/privacyPrefs").get().asFile
 

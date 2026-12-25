@@ -111,7 +111,6 @@
             android:id="@+id/private_banner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/private_bg"
             android:gravity="center_vertical"
             android:paddingStart="14dp"
             android:paddingTop="4dp"
@@ -141,13 +140,13 @@
             <org.mozilla.geckoview.GeckoView
                 android:id="@+id/geckoview"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+                android:layout_height="match_parent"
+                android:visibility="invisible" />
 
             <LinearLayout
                 android:id="@+id/home_page"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@drawable/bg_home_glass"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="bottom|center_horizontal"
