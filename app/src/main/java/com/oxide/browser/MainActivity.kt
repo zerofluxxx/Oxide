@@ -34,6 +34,7 @@ import android.view.animation.Interpolator
 import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.webkit.MimeTypeMap
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -45,6 +46,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -59,7 +61,12 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.GeckoWebExecutor
+import org.mozilla.geckoview.WebRequest
 import org.mozilla.geckoview.WebResponse
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -165,6 +172,8 @@ class MainActivity : OxideActivity() {
     private lateinit var prefs: SharedPreferences
     private lateinit var settings: SettingsStore
     private var browserMenu: BrowserMenu? = null
+    private var contextMenu: ContextMenu? = null
+    private var contextWebExecutor: GeckoWebExecutor? = null
     private var searchEngineMenu: SearchEngineMenu? = null
     private var appliedTrackingProtection: TrackingProtection? = null
     private var extensionActiveSession: GeckoSession? = null
@@ -234,6 +243,7 @@ class MainActivity : OxideActivity() {
     private val fastOutSlowIn: Interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
 
     private val thumbnailExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val contextExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val uiHandler = Handler(Looper.getMainLooper())
 
     private val persistHandler = Handler(Looper.getMainLooper())
@@ -461,6 +471,8 @@ class MainActivity : OxideActivity() {
     override fun onStop() {
         browserMenu?.dismiss()
         browserMenu = null
+        contextMenu?.dismiss()
+        contextMenu = null
         persistTabs()
         if (this::settings.isInitialized && settings.clearOnExit) {
             settings.pendingClearOnExit = true
@@ -485,6 +497,9 @@ class MainActivity : OxideActivity() {
             runCatching { body.close() }
         }
         pendingDownloadBodies.clear()
+        contextMenu?.dismiss()
+        contextMenu = null
+        contextExecutor.shutdownNow()
         shutdownTransitions()
         persistHandler.removeCallbacksAndMessages(null)
         uiHandler.removeCallbacksAndMessages(null)
@@ -878,6 +893,17 @@ class MainActivity : OxideActivity() {
                 handleExternalResponse(tab, response)
             }
 
+            override fun onContextMenu(
+                session: GeckoSession,
+                x: Int,
+                y: Int,
+                element: GeckoSession.ContentDelegate.ContextElement,
+            ) {
+                if (tab === currentTab && !tab.isHome) {
+                    showContextMenu(tab, element)
+                }
+            }
+
             // GeckoView 162 reports both a composited frame and a contentful
             // paint. Either one means the new session has something on screen;
             // onFirstComposite is the one that fires again after a tab is
@@ -1190,6 +1216,464 @@ class MainActivity : OxideActivity() {
             .setPositiveButton(R.string.permission_allow) { onAllow() }
             .setOnCancelListener { onDeny() }
             .show()
+    }
+
+    private fun showContextMenu(
+        tab: BrowserTab,
+        element: GeckoSession.ContentDelegate.ContextElement,
+    ) {
+        if (isFinishing || isDestroyed) {
+            return
+        }
+        val link = element.linkUri?.trim().orEmpty()
+        val src = element.srcUri?.trim().orEmpty()
+        val image = element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_IMAGE &&
+            src.isNotEmpty()
+        val media = (
+            element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_VIDEO ||
+                element.type == GeckoSession.ContentDelegate.ContextElement.TYPE_AUDIO
+            ) && src.isNotEmpty()
+        if (link.isEmpty() && !image && !media) {
+            return
+        }
+
+        val sections = ArrayList<ContextMenu.Section>(2)
+        if (link.isNotEmpty() && !media) {
+            sections.add(contextLinkActions(tab, link))
+        }
+        if (image) {
+            sections.add(contextImageActions(tab, src))
+        }
+        if (media) {
+            sections.add(contextMediaActions(tab, src, element.type))
+        }
+        if (sections.isEmpty()) {
+            return
+        }
+        val header = when {
+            media -> src
+            link.isNotEmpty() -> link
+            else -> src
+        }
+
+        browserMenu?.dismiss()
+        browserMenu = null
+        contextMenu?.dismiss()
+        val menu = ContextMenu(this) { dismissed ->
+            if (contextMenu === dismissed) {
+                contextMenu = null
+            }
+        }
+        contextMenu = menu
+        menu.show(root, header, sections.toList())
+    }
+
+    private fun contextLinkActions(tab: BrowserTab, link: String): ContextMenu.Section =
+        ContextMenu.Section(
+            listOf(
+                ContextMenu.Action(
+                    R.drawable.ic_globe,
+                    R.string.context_open_new_tab,
+                ) {
+                    openUrlInNewTab(link, tab.isPrivate)
+                },
+                ContextMenu.Action(
+                    R.drawable.ic_mask,
+                    R.string.context_open_private_tab,
+                ) {
+                    openUrlInNewTab(link, true)
+                },
+                ContextMenu.Action(
+                    R.drawable.ic_copy,
+                    R.string.copy_link,
+                ) {
+                    copyContextLink(link)
+                },
+                ContextMenu.Action(
+                    R.drawable.ic_share,
+                    R.string.context_share_link,
+                ) {
+                    shareContextLink(link)
+                },
+            ),
+        )
+
+    private fun contextImageActions(tab: BrowserTab, src: String): ContextMenu.Section {
+        val actions = ArrayList<ContextMenu.Action>(5)
+        actions.add(
+            ContextMenu.Action(
+                R.drawable.ic_globe,
+                R.string.context_open_image_new_tab,
+            ) {
+                openUrlInNewTab(src, tab.isPrivate)
+            },
+        )
+        if (isSavableContextUrl(src)) {
+            actions.add(
+                ContextMenu.Action(
+                    R.drawable.ic_download,
+                    R.string.context_save_image,
+                ) {
+                    saveContextResource(tab, src, "image")
+                },
+            )
+        }
+        actions.add(
+            ContextMenu.Action(
+                R.drawable.ic_copy,
+                R.string.context_copy_image,
+            ) {
+                fetchContextImage(tab, src, share = false)
+            },
+        )
+        actions.add(
+            ContextMenu.Action(
+                R.drawable.ic_share,
+                R.string.context_share_image,
+            ) {
+                fetchContextImage(tab, src, share = true)
+            },
+        )
+        actions.add(
+            ContextMenu.Action(
+                R.drawable.ic_copy,
+                R.string.context_copy_image_location,
+            ) {
+                copyContextLink(src)
+            },
+        )
+        return ContextMenu.Section(actions)
+    }
+
+    private fun contextMediaActions(
+        tab: BrowserTab,
+        src: String,
+        type: Int,
+    ): ContextMenu.Section {
+        val actions = ArrayList<ContextMenu.Action>(3)
+        actions.add(
+            ContextMenu.Action(
+                R.drawable.ic_globe,
+                R.string.context_open_new_tab,
+            ) {
+                openUrlInNewTab(src, tab.isPrivate)
+            },
+        )
+        if (isSavableContextUrl(src)) {
+            actions.add(
+                ContextMenu.Action(
+                    R.drawable.ic_download,
+                    R.string.context_save_file,
+                ) {
+                    val fallback = if (
+                        type == GeckoSession.ContentDelegate.ContextElement.TYPE_AUDIO
+                    ) {
+                        "audio"
+                    } else {
+                        "video"
+                    }
+                    saveContextResource(tab, src, fallback)
+                },
+            )
+        }
+        actions.add(
+            ContextMenu.Action(
+                R.drawable.ic_copy,
+                R.string.copy_link,
+            ) {
+                copyContextLink(src)
+            },
+        )
+        return ContextMenu.Section(actions)
+    }
+
+    private fun openUrlInNewTab(url: String, isPrivate: Boolean) {
+        if (url.isEmpty() || isFinishing || isDestroyed) {
+            return
+        }
+        val parent = currentTab
+        val tab = buildTab(isPrivate = isPrivate, openedFromLink = true, openerId = parent?.id)
+        tabs.add(tab)
+        selectTab(tab)
+        loadUri(tab, url)
+        refreshTabsUi()
+    }
+
+    private fun copyContextLink(url: String) {
+        val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(
+            ClipData.newPlainText(getString(R.string.copy_link), url),
+        )
+        Toast.makeText(this, R.string.link_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun shareContextLink(url: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, url)
+        }
+        try {
+            startActivity(Intent.createChooser(send, getString(R.string.share_via)))
+        } catch (_: ActivityNotFoundException) {
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun saveContextResource(tab: BrowserTab, url: String, fallbackBase: String) {
+        if (!isSavableContextUrl(url)) {
+            return
+        }
+        val executor = contextWebExecutor()
+        val referrer = tab.url.takeIf {
+            it != url && it.startsWith("http", ignoreCase = true)
+        }.orEmpty()
+        contextExecutor.execute {
+            val source = try {
+                fetchContextDownload(executor, url, tab.isPrivate, fallbackBase, referrer)
+            } catch (_: Exception) {
+                null
+            }
+            uiHandler.post {
+                if (isFinishing || isDestroyed) {
+                    runCatching { source?.body?.close() }
+                    return@post
+                }
+                if (source == null) {
+                    Toast.makeText(this, R.string.download_failed, Toast.LENGTH_SHORT).show()
+                    return@post
+                }
+                if (isDangerousDownload(source.info)) {
+                    confirmDangerousDownload(source.info, source.body, tab.isPrivate)
+                } else {
+                    Toast.makeText(this, R.string.download_started, Toast.LENGTH_SHORT).show()
+                    beginDownload(source.info, source.body, tab.isPrivate)
+                }
+            }
+        }
+    }
+
+    private fun fetchContextDownload(
+        executor: GeckoWebExecutor,
+        url: String,
+        isPrivate: Boolean,
+        fallbackBase: String,
+        referrer: String,
+    ): DownloadSource? {
+        if (url.startsWith("data:", ignoreCase = true)) {
+            return downloadFromDataUrl(url, fallbackBase, referrer)
+        }
+        val request = WebRequest.Builder(url)
+            .method("GET")
+            .header("Accept", "*/*")
+            .build()
+        val flags = if (isPrivate) {
+            GeckoWebExecutor.FETCH_FLAGS_PRIVATE
+        } else {
+            GeckoWebExecutor.FETCH_FLAGS_NONE
+        }
+        val result = executor.fetch(request, flags)
+        val response = try {
+            result.poll(CONTEXT_FETCH_TIMEOUT_MS) ?: throw IOException("Context fetch timed out")
+        } catch (e: Throwable) {
+            result.cancel()
+            if (e is IOException) throw e
+            throw IOException(e.message ?: "Context fetch failed", e)
+        }
+        val body = response.body
+        if (response.statusCode !in 200..299 || body == null) {
+            runCatching { body?.close() }
+            throw IOException("Context fetch failed")
+        }
+        runCatching { response.setReadTimeoutMillis(0) }
+        val info = downloadInfoFrom(response, referrer, fallbackBase)
+        return DownloadSource(info, body)
+    }
+
+    private fun fetchContextImage(tab: BrowserTab, url: String, share: Boolean) {
+        if (url.isEmpty()) {
+            return
+        }
+        val executor = contextWebExecutor()
+        contextExecutor.execute {
+            val image = try {
+                cacheContextImage(executor, url, tab.isPrivate)
+            } catch (_: Exception) {
+                null
+            }
+            uiHandler.post {
+                if (isFinishing || isDestroyed) {
+                    image?.first?.delete()
+                    return@post
+                }
+                if (image == null) {
+                    Toast.makeText(
+                        this,
+                        if (share) R.string.image_share_failed else R.string.image_copy_failed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@post
+                }
+                if (share) {
+                    shareCachedImage(image)
+                } else {
+                    copyCachedImage(image)
+                }
+            }
+        }
+    }
+
+    private fun cacheContextImage(
+        executor: GeckoWebExecutor,
+        url: String,
+        isPrivate: Boolean,
+    ): Pair<File, String>? {
+        if (url.startsWith("data:", ignoreCase = true)) {
+            val decoded = decodeDataUrl(url) ?: return null
+            val mime = imageMime(decoded.mimeType, url)
+            val file = contextImageFile(mime)
+            return try {
+                FileOutputStream(file).use { it.write(decoded.bytes) }
+                file to mime
+            } catch (_: Exception) {
+                file.delete()
+                null
+            }
+        }
+        if (!url.startsWith("http://", ignoreCase = true) &&
+            !url.startsWith("https://", ignoreCase = true)
+        ) {
+            return null
+        }
+        val request = WebRequest.Builder(url)
+            .method("GET")
+            .header("Accept", "image/*,*/*;q=0.8")
+            .build()
+        val flags = if (isPrivate) {
+            GeckoWebExecutor.FETCH_FLAGS_PRIVATE
+        } else {
+            GeckoWebExecutor.FETCH_FLAGS_NONE
+        }
+        val result = executor.fetch(request, flags)
+        val response = try {
+            result.poll(CONTEXT_FETCH_TIMEOUT_MS)
+        } catch (_: Exception) {
+            result.cancel()
+            null
+        }
+        if (response == null) {
+            result.cancel()
+            return null
+        }
+        val body = response.body
+        if (response.statusCode !in 200..299 || body == null) {
+            runCatching { body?.close() }
+            return null
+        }
+        val mime = imageMime(response.headers["content-type"], url)
+        val file = contextImageFile(mime)
+        return try {
+            body.use { input ->
+                FileOutputStream(file).use { output ->
+                    val buffer = ByteArray(CONTEXT_IMAGE_BUFFER_SIZE)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) {
+                            break
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+            file to mime
+        } catch (_: Exception) {
+            file.delete()
+            null
+        }
+    }
+
+    private fun imageMime(contentType: String?, url: String): String {
+        val header = contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+        if (header.startsWith("image/")) {
+            return header
+        }
+        val extension = url
+            .substringBefore('#')
+            .substringBefore('?')
+            .substringAfterLast('.', "")
+            .lowercase()
+        val fromUrl = MimeTypeMap.getSingleton()
+            .getMimeTypeFromExtension(extension)
+            ?.takeIf { it.startsWith("image/") }
+        return fromUrl ?: "image/jpeg"
+    }
+
+    private fun contextImageFile(mime: String): File {
+        val dir = File(cacheDir, "context-share").apply { mkdirs() }
+        val now = System.currentTimeMillis()
+        dir.listFiles()?.forEach { file ->
+            if (now - file.lastModified() > CONTEXT_IMAGE_MAX_AGE_MS) {
+                file.delete()
+            }
+        }
+        val extension = MimeTypeMap.getSingleton()
+            .getExtensionFromMimeType(mime.substringBefore(';'))
+            ?.lowercase()
+            ?.takeIf { it.matches(Regex("[a-z0-9]{1,5}")) }
+            ?: "img"
+        return File.createTempFile("image-", ".$extension", dir)
+    }
+
+    private fun copyCachedImage(image: Pair<File, String>) {
+        try {
+            val uri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                image.first,
+            )
+            val clipboard = getSystemService(ClipboardManager::class.java) ?: return
+            clipboard.setPrimaryClip(
+                ClipData.newUri(
+                    contentResolver,
+                    getString(R.string.image_clip_label),
+                    uri,
+                ),
+            )
+            Toast.makeText(this, R.string.image_copied, Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, R.string.image_copy_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareCachedImage(image: Pair<File, String>) {
+        try {
+            val uri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                image.first,
+            )
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = image.second
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(
+                    contentResolver,
+                    getString(R.string.image_clip_label),
+                    uri,
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, getString(R.string.share_via)))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.image_share_failed, Toast.LENGTH_SHORT).show()
+        } catch (_: SecurityException) {
+            Toast.makeText(this, R.string.image_share_failed, Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, R.string.image_share_failed, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun contextWebExecutor(): GeckoWebExecutor {
+        contextWebExecutor?.let { return it }
+        return GeckoWebExecutor(runtime).also { contextWebExecutor = it }
     }
 
     private fun handleExternalResponse(tab: BrowserTab, response: WebResponse) {
@@ -2517,6 +3001,7 @@ class MainActivity : OxideActivity() {
 
     private fun showBrowserMenu(anchor: View) {
         browserMenu?.dismiss()
+        contextMenu?.dismiss()
         val menu = BrowserMenu(
             context = this,
             callbacks = object : BrowserMenu.Callbacks {
@@ -3030,5 +3515,8 @@ class MainActivity : OxideActivity() {
         const val GLASS_PRESSED_SCALE = 0.96f
         const val GLASS_PRESS_DURATION_MS = 150L
         const val GLASS_MAX_SUGGESTIONS = 5
+        const val CONTEXT_FETCH_TIMEOUT_MS = 30_000L
+        const val CONTEXT_IMAGE_BUFFER_SIZE = 16 * 1024
+        const val CONTEXT_IMAGE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
     }
 }

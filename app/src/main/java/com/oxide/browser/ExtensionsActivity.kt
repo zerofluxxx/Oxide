@@ -71,6 +71,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
     private var storeRequestId = 0
     private var installingStoreGuid: String? = null
     private var storeResetScroll = false
+    private var checkingUpdates = false
     private val fastOutSlowIn = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     private val storeExecutor = Executors.newFixedThreadPool(2)
     private val iconExecutor = Executors.newFixedThreadPool(2)
@@ -174,6 +175,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
                 content.addView(buildExtensionCard(extension))
             }
         }
+        content.addView(buildUpdateCard())
 
         content.addView(sectionHeader(R.string.extensions_section_store))
         content.addView(buildStoreEntryCard())
@@ -636,6 +638,42 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             return null
         } finally {
             connection.disconnect()
+        }
+    }
+
+    private fun buildUpdateCard(): View {
+        val card = card()
+        val row = baseRow(clickable = false)
+        row.gravity = Gravity.CENTER
+        val button = actionButton(
+            if (checkingUpdates) R.string.extensions_checking_updates else R.string.extensions_check_updates,
+            destructive = false,
+        ) { checkForUpdates() }
+        button.isEnabled = !checkingUpdates && !manager.installing
+        button.alpha = if (button.isEnabled) 1f else 0.5f
+        row.addView(button)
+        card.addView(row)
+        return card
+    }
+
+    private fun checkForUpdates() {
+        if (checkingUpdates || manager.installing) {
+            return
+        }
+        checkingUpdates = true
+        render()
+        manager.updateAll { checked, failed ->
+            if (isFinishing || isDestroyed) {
+                return@updateAll
+            }
+            checkingUpdates = false
+            val messageRes = when {
+                failed > 0 -> R.string.extensions_updates_failed
+                checked == 0 -> R.string.extensions_updates_none
+                else -> R.string.extensions_updates_checked
+            }
+            Toast.makeText(this, messageRes, Toast.LENGTH_SHORT).show()
+            render()
         }
     }
 

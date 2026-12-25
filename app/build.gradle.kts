@@ -51,6 +51,7 @@ dependencies {
     implementation("androidx.core:core:1.20.0")
     implementation("androidx.activity:activity:1.13.1")
     implementation("androidx.recyclerview:recyclerview:1.4.0")
+    implementation("androidx.work:work-runtime:2.10.5")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

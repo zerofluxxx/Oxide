@@ -23,11 +23,13 @@ import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebRequest
 import org.mozilla.geckoview.WebResponse
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.URLDecoder
+import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -63,14 +65,19 @@ fun isApkDownload(fileName: String, mimeType: String): Boolean =
         mimeType.substringBefore(';').trim().equals(APK_MIME_TYPE, ignoreCase = true)
 
 /** Extracts the filename, MIME type and size from a GeckoView download response. */
-fun downloadInfoFrom(response: WebResponse, referrer: String = ""): DownloadInfo {
+fun downloadInfoFrom(
+    response: WebResponse,
+    referrer: String = "",
+    fallbackName: String = "download",
+): DownloadInfo {
     // data: and blob: URIs have no usable path, so they keep the generic name.
     val uriName = response.uri
         .takeIf { it.startsWith("http", ignoreCase = true) }
         ?.let { runCatching { Uri.parse(it).lastPathSegment }.getOrNull() }
+    val fallback = appendMimeExtension(fallbackName, response.headers["content-type"])
     val rawName = filenameFromContentDisposition(response.headers["content-disposition"])
         ?: uriName?.takeIf { it.isNotEmpty() }
-        ?: "download"
+        ?: fallback
     val fileName = sanitizeFileName(rawName)
     return DownloadInfo(
         fileName = fileName,
@@ -79,6 +86,107 @@ fun downloadInfoFrom(response: WebResponse, referrer: String = ""): DownloadInfo
         url = response.uri,
         referrer = referrer,
     )
+}
+
+data class DecodedDataUrl(val mimeType: String, val bytes: ByteArray)
+
+data class DownloadSource(val info: DownloadInfo, val body: InputStream)
+
+/** blob:, streaming and HLS/DASH manifests cannot be saved as a single file. */
+fun isSavableContextUrl(url: String?): Boolean {
+    val value = url?.trim().orEmpty()
+    if (value.isEmpty()) return false
+    val lower = value.lowercase()
+    if (lower.startsWith("blob:") ||
+        lower.startsWith("mediastream:") ||
+        lower.startsWith("streaming:")
+    ) {
+        return false
+    }
+    if (lower.startsWith("data:")) return value.contains(',')
+    if (!lower.startsWith("http://") && !lower.startsWith("https://")) return false
+    val path = lower.substringBefore('#').substringBefore('?')
+    return !path.endsWith(".m3u8") && !path.endsWith(".mpd")
+}
+
+/** Decodes a data: URL without touching the network. */
+fun decodeDataUrl(url: String): DecodedDataUrl? {
+    if (!url.startsWith("data:", ignoreCase = true)) return null
+    val comma = url.indexOf(',')
+    if (comma < 0) return null
+    val meta = url.substring(5, comma)
+    val payload = url.substring(comma + 1)
+    val parts = meta.split(';')
+    val mimeType = parts.firstOrNull()
+        ?.trim()
+        ?.lowercase()
+        ?.takeIf { it.contains('/') }
+        ?: "text/plain"
+    val base64 = parts.drop(1).any { it.trim().equals("base64", ignoreCase = true) }
+    val bytes = try {
+        if (base64) {
+            Base64.getDecoder().decode(payload.filterNot { it.isWhitespace() })
+        } else {
+            percentDecode(payload)
+        }
+    } catch (_: IllegalArgumentException) {
+        return null
+    }
+    return DecodedDataUrl(mimeType, bytes)
+}
+
+fun downloadFromDataUrl(
+    url: String,
+    fallbackBase: String = "download",
+    referrer: String = "",
+): DownloadSource? {
+    val decoded = decodeDataUrl(url) ?: return null
+    val base = if (fallbackBase.isBlank()) "download" else fallbackBase
+    val fileName = sanitizeFileName(appendMimeExtension(base, decoded.mimeType))
+    val info = DownloadInfo(
+        fileName = fileName,
+        mimeType = resolveMimeType(decoded.mimeType, fileName),
+        size = decoded.bytes.size.toLong(),
+        url = "",
+        referrer = referrer,
+    )
+    return DownloadSource(info, ByteArrayInputStream(decoded.bytes))
+}
+
+private fun percentDecode(input: String): ByteArray {
+    val out = ByteArrayOutputStream(input.length)
+    var index = 0
+    while (index < input.length) {
+        val c = input[index]
+        if (c == '%' && index + 2 < input.length) {
+            val hi = Character.digit(input[index + 1], 16)
+            val lo = Character.digit(input[index + 2], 16)
+            if (hi >= 0 && lo >= 0) {
+                out.write((hi shl 4) or lo)
+                index += 3
+                continue
+            }
+        }
+        if (c.code < 0x80) {
+            out.write(c.code)
+            index++
+        } else {
+            val codePoint = input.codePointAt(index)
+            val count = Character.charCount(codePoint)
+            val encoded = input.substring(index, index + count).toByteArray(Charsets.UTF_8)
+            out.write(encoded, 0, encoded.size)
+            index += count
+        }
+    }
+    return out.toByteArray()
+}
+
+private fun appendMimeExtension(base: String, contentType: String?): String {
+    if (base.contains('.')) return base
+    val mime = contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+    if (!mime.contains('/')) return base
+    val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+    return if (extension.isNullOrEmpty()) base else "$base.$extension"
 }
 
 private val dangerousExtensions = setOf("apk", "exe", "msi", "bat", "cmd", "scr", "vbs", "ps1")

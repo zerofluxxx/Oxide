@@ -2,6 +2,7 @@ package com.oxide.browser
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import java.io.File
@@ -37,6 +38,15 @@ class OxideApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         downloadController
+        // Gecko child processes reuse this Application; WorkManager only lives in the main one.
+        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            getProcessName()
+        } else {
+            applicationInfo.processName
+        }
+        if (processName == packageName) {
+            ExtensionUpdateWorker.schedule(this)
+        }
     }
 
     val extensions: ExtensionManager by lazy { ExtensionManager(this) }

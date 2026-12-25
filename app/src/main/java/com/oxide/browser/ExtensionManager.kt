@@ -59,6 +59,8 @@ class ExtensionManager(private val app: OxideApplication) {
     private var activeTabSession: GeckoSession? = null
     private var pendingInstall: ((Throwable?) -> Unit)? = null
     private var installingExtensionId: String? = null
+    private val pendingUpdatePrompts = LinkedHashSet<String>()
+    private var updateAllInProgress = false
 
     var promptHost: PromptHost? = null
         private set
@@ -174,6 +176,11 @@ class ExtensionManager(private val app: OxideApplication) {
             }
             val host = promptHost
             if (host == null) {
+                if (kind == PromptKind.UPDATE &&
+                    pendingUpdatePrompts.add(extension.id)
+                ) {
+                    ExtensionUpdateNotifier.showPermissionNeeded(app, extension)
+                }
                 complete(AllowOrDeny.DENY)
                 return@post
             }
@@ -203,6 +210,7 @@ class ExtensionManager(private val app: OxideApplication) {
 
         override fun onUninstalled(extension: WebExtension) {
             actions.remove(extension.id)
+            pendingUpdatePrompts.remove(extension.id)
             if (extensions.removeAll { it.id == extension.id }) {
                 notifyObservers()
             }
@@ -283,6 +291,26 @@ class ExtensionManager(private val app: OxideApplication) {
 
     fun setPromptHost(host: PromptHost) {
         promptHost = host
+        if (pendingUpdatePrompts.isNotEmpty()) {
+            mainHandler.post {
+                if (promptHost !== host) {
+                    return@post
+                }
+                ExtensionUpdateNotifier.clear(app)
+                retryPendingUpdatePrompts()
+            }
+        }
+    }
+
+    private fun retryPendingUpdatePrompts() {
+        val id = pendingUpdatePrompts.firstOrNull() ?: return
+        pendingUpdatePrompts.remove(id)
+        val extension = findExtension(id)
+        if (extension == null) {
+            retryPendingUpdatePrompts()
+            return
+        }
+        update(extension) { retryPendingUpdatePrompts() }
     }
 
     fun clearPromptHost(host: PromptHost) {
@@ -612,6 +640,7 @@ class ExtensionManager(private val app: OxideApplication) {
         }
         operation.accept(
             { updated ->
+                pendingUpdatePrompts.remove(extension.id)
                 if (updated != null) {
                     replaceLocal(updated)
                     register(updated)
@@ -624,6 +653,51 @@ class ExtensionManager(private val app: OxideApplication) {
                 onFinished(error)
             },
         )
+    }
+
+    /** Updates every user-installed extension in turn. Runs on the main thread. */
+    fun updateAll(onFinished: (checked: Int, failed: Int) -> Unit) {
+        val controller = controller
+        if (controller == null) {
+            onFinished(0, 1)
+            return
+        }
+        if (updateAllInProgress) {
+            onFinished(0, 0)
+            return
+        }
+        updateAllInProgress = true
+        fun finish(checked: Int, failed: Int) {
+            updateAllInProgress = false
+            onFinished(checked, failed)
+        }
+        try {
+            controller.list().accept(
+                { list ->
+                    val targets = list.orEmpty().filter { !it.isBuiltIn }
+                    if (targets.isEmpty()) {
+                        finish(0, 0)
+                        return@accept
+                    }
+                    var checked = 0
+                    var failed = 0
+                    fun next(index: Int) {
+                        if (index >= targets.size) {
+                            finish(checked, failed)
+                            return
+                        }
+                        update(targets[index]) { error ->
+                            if (error == null) checked++ else failed++
+                            next(index + 1)
+                        }
+                    }
+                    next(0)
+                },
+                { finish(0, 1) },
+            )
+        } catch (_: Exception) {
+            finish(0, 1)
+        }
     }
 
     private fun notifyObservers() {
