@@ -27,6 +27,7 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.Interpolator
@@ -48,6 +49,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
+import androidx.core.view.doOnPreDraw
 import androidx.core.view.updatePadding
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -136,7 +138,7 @@ class MainActivity : OxideActivity() {
     private lateinit var segmentNormal: View
     private lateinit var segmentPrivateIcon: ImageView
     private lateinit var segmentNormalLabel: TextView
-    private lateinit var segmentPrivateLabel: TextView
+    private lateinit var segmentIndicator: View
     private lateinit var tabGrid: RecyclerView
     private lateinit var tabEmpty: TextView
     private lateinit var tabAdapter: TabAdapter
@@ -220,6 +222,9 @@ class MainActivity : OxideActivity() {
 
     private var panelState = PanelState.HIDDEN
     private var panelToken = 0
+    private var imeVisible = false
+    private var pendingAfterIme: (() -> Unit)? = null
+    private var pendingAfterImeTimeout: Runnable? = null
     private var transitionAnimator: Animator? = null
     private var transitionPreview: Bitmap? = null
     private var newTabSnapshot: Bitmap? = null
@@ -273,7 +278,7 @@ class MainActivity : OxideActivity() {
         segmentNormal = findViewById(R.id.segment_normal)
         segmentPrivateIcon = findViewById(R.id.segment_private_icon)
         segmentNormalLabel = findViewById(R.id.segment_normal_label)
-        segmentPrivateLabel = findViewById(R.id.segment_private_label)
+        segmentIndicator = findViewById(R.id.segment_indicator)
         tabGrid = findViewById(R.id.tab_grid)
         tabEmpty = findViewById(R.id.tab_empty)
         transitionLayer = findViewById(R.id.tab_transition)
@@ -285,10 +290,11 @@ class MainActivity : OxideActivity() {
         findNext = findViewById(R.id.find_next)
 
         applyEdgeToEdgeInsets()
+        showHome(private = false)
 
-        homeButton.setOnClickListener { goHome() }
-        toolbarMenu.setOnClickListener { showBrowserMenu(it) }
-        tabCountButton.setOnClickListener { toggleTabPanel() }
+        homeButton.setOnClickListener { hideImeThen { goHome() } }
+        toolbarMenu.setOnClickListener { hideImeThen { showBrowserMenu(toolbarMenu) } }
+        tabCountButton.setOnClickListener { hideImeThen { toggleTabPanel() } }
         for (button in listOf(homeButton, toolbarMenu, tabCountButton, homeSearchEngine, homeSearchBox)) {
             attachGlassPress(button)
         }
@@ -331,6 +337,11 @@ class MainActivity : OxideActivity() {
         tabMenuButton.setOnClickListener { showTabMenu(it) }
         segmentPrivate.setOnClickListener { setSegment(privateSegment = true) }
         segmentNormal.setOnClickListener { setSegment(privateSegment = false) }
+        segmentPrivate.addOnLayoutChangeListener { _, left, _, right, _, _, _, oldLeft, oldRight ->
+            if (right - left != oldRight - oldLeft) {
+                updateSegmentIndicator(animate = false)
+            }
+        }
 
         (application as? OxideApplication)?.closePrivateTabs = closePrivateTabsHandler
 
@@ -1357,6 +1368,7 @@ class MainActivity : OxideActivity() {
         refreshTabsUi()
         tabPanel.alpha = 1f
         tabPanel.visibility = View.VISIBLE
+        segmentPrivate.doOnPreDraw { updateSegmentIndicator(animate = false) }
 
         // Open the tray with the active card at the top, so the shrink
         // animation always lands on a card that is fully on screen.
@@ -1891,6 +1903,7 @@ class MainActivity : OxideActivity() {
         }
         showingPrivate = privateSegment
         refreshTabsUi()
+        updateSegmentIndicator(animate = true)
         tabGrid.scrollToPosition(0)
     }
 
@@ -1918,7 +1931,9 @@ class MainActivity : OxideActivity() {
     private fun refreshTabsUi() {
         tabCountButton.text = tabs.size.toString()
         tabCountButton.contentDescription = getString(R.string.tab_count_description, tabs.size)
-        segmentNormalLabel.text = "${getString(R.string.segment_normal)} ${tabs.count { !it.isPrivate }}"
+        val normalCount = tabs.count { !it.isPrivate }
+        segmentNormalLabel.text = normalCount.toString()
+        segmentNormal.contentDescription = "${getString(R.string.segment_normal)} $normalCount"
         updateSegmentUi()
         tabAdapter.submit()
         tabEmpty.visibility = if (tabAdapter.itemCount == 0) View.VISIBLE else View.GONE
@@ -1946,15 +1961,26 @@ class MainActivity : OxideActivity() {
         tabPanel.setBackgroundResource(
             if (showingPrivate) R.drawable.bg_home_glass_private else R.drawable.bg_home_glass,
         )
-        segmentNormal.setBackgroundResource(
-            if (showingPrivate) android.R.color.transparent else R.drawable.bg_tab_pill_active,
-        )
-        segmentPrivate.setBackgroundResource(
-            if (showingPrivate) R.drawable.bg_tab_pill_private_active else android.R.color.transparent,
-        )
         segmentNormalLabel.setTextColor(if (showingPrivate) inactive else active)
-        segmentPrivateLabel.setTextColor(if (showingPrivate) active else inactive)
         segmentPrivateIcon.imageTintList = ColorStateList.valueOf(if (showingPrivate) active else inactive)
+    }
+
+    private fun updateSegmentIndicator(animate: Boolean) {
+        if (segmentPrivate.width <= 0) {
+            return
+        }
+        val lineWidth = dp(48)
+        val active = if (showingPrivate) segmentPrivate else segmentNormal
+        val targetX = active.x + (active.width - lineWidth) / 2f
+        if (segmentIndicator.translationX == targetX) {
+            return
+        }
+        segmentIndicator.animate().cancel()
+        if (animate && ValueAnimator.areAnimatorsEnabled()) {
+            segmentIndicator.animate().translationX(targetX).setDuration(180L).start()
+        } else {
+            segmentIndicator.translationX = targetX
+        }
     }
 
     // --- Thumbnails -------------------------------------------------------
@@ -2042,9 +2068,17 @@ class MainActivity : OxideActivity() {
         }
     }
 
+    private fun setGeckoVisible(visible: Boolean) {
+        val visibility = if (visible) View.VISIBLE else View.INVISIBLE
+        geckoView.visibility = visibility
+        // SurfaceView only hides its surface on its own visibility change, not
+        // when its parent GeckoView turns invisible, so toggle it explicitly.
+        (geckoView.getChildAt(0) as? SurfaceView)?.visibility = visibility
+    }
+
     private fun showHome(private: Boolean) {
         homePage.visibility = View.VISIBLE
-        geckoView.visibility = View.INVISIBLE
+        setGeckoVisible(false)
         privateBanner.setBackgroundResource(android.R.color.transparent)
         root.setBackgroundResource(
             if (private) R.drawable.bg_home_glass_private else R.drawable.bg_home_glass,
@@ -2053,7 +2087,7 @@ class MainActivity : OxideActivity() {
 
     private fun showWeb() {
         homePage.visibility = View.GONE
-        geckoView.visibility = View.VISIBLE
+        setGeckoVisible(true)
         privateBanner.setBackgroundResource(R.color.private_bg)
         root.setBackgroundResource(R.color.chrome_bg)
     }
@@ -2894,6 +2928,38 @@ class MainActivity : OxideActivity() {
             ?.hideSoftInputFromWindow(addressBar.windowToken, 0)
     }
 
+    /**
+     * Hides the IME and moves focus to the root before running [action], so a
+     * PopupWindow or sheet does not open while the keyboard is still sliding
+     * out and the keyboard does not return when the popup is dismissed.
+     */
+    private fun hideImeThen(action: () -> Unit) {
+        val hadIme = imeVisible ||
+            ViewCompat.getRootWindowInsets(root)
+                ?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        if (hadIme) {
+            pendingAfterIme = action
+            pendingAfterImeTimeout?.let(uiHandler::removeCallbacks)
+            val timeout = Runnable { runPendingAfterIme() }
+            pendingAfterImeTimeout = timeout
+            uiHandler.postDelayed(timeout, IME_HIDE_TIMEOUT_MS)
+        }
+        WindowCompat.getInsetsController(window, root).hide(WindowInsetsCompat.Type.ime())
+        root.clearFocus()
+        root.requestFocus()
+        if (!hadIme) {
+            action()
+        }
+    }
+
+    private fun runPendingAfterIme() {
+        val action = pendingAfterIme ?: return
+        pendingAfterIme = null
+        pendingAfterImeTimeout?.let(uiHandler::removeCallbacks)
+        pendingAfterImeTimeout = null
+        uiHandler.post(action)
+    }
+
     private fun exitApp() {
         persistTabs()
         backCallback.isEnabled = false
@@ -2927,6 +2993,10 @@ class MainActivity : OxideActivity() {
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            imeVisible = ime.bottom > 0
+            if (!imeVisible) {
+                runPendingAfterIme()
+            }
 
             val bottomInset = maxOf(bars.bottom, ime.bottom)
             toolbar.updatePadding(
@@ -2952,6 +3022,7 @@ class MainActivity : OxideActivity() {
         const val KEY_TABS = "tabs"
         const val KEY_SELECTED_TAB = "selected_tab"
         const val PERSIST_DELAY_MS = 400L
+        const val IME_HIDE_TIMEOUT_MS = 300L
         const val CLEAR_ON_EXIT_TIMEOUT_MS = 3000L
         const val TAB_TRANSITION_MS = 220L
         const val REVEAL_FADE_MS = 200L
