@@ -10,6 +10,11 @@
     <string name="action_stop">Stop</string>
     <string name="action_bookmark">Bookmark this page</string>
     <string name="action_browser_menu">Browser menu</string>
+    <string name="custom_tab_close">Close</string>
+    <string name="custom_tab_menu">More options</string>
+    <string name="custom_tab_secure">Secure connection</string>
+    <string name="custom_tab_insecure">Not secure</string>
+    <string name="custom_tab_open_in_oxide">Open in Oxide</string>
 
     <string name="tabs">Tabs</string>
     <string name="tab_panel_title">Tabs (%1$d)</string>

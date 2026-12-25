@@ -50,6 +50,7 @@ dependencies {
     implementation("org.mozilla.geckoview:geckoview-arm64-v8a:$geckoViewVersion")
     implementation("androidx.core:core:1.20.0")
     implementation("androidx.activity:activity:1.13.1")
+    implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation("androidx.work:work-runtime:2.10.5")
 

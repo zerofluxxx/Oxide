@@ -10,6 +10,11 @@
     <string name="action_stop">Hentikan</string>
     <string name="action_bookmark">Bookmark halaman ini</string>
     <string name="action_browser_menu">Menu browser</string>
+    <string name="custom_tab_close">Tutup</string>
+    <string name="custom_tab_menu">Opsi lain</string>
+    <string name="custom_tab_secure">Koneksi aman</string>
+    <string name="custom_tab_insecure">Tidak aman</string>
+    <string name="custom_tab_open_in_oxide">Buka di Oxide</string>
 
     <string name="tabs">Tab</string>
     <string name="tab_panel_title">Tab (%1$d)</string>
