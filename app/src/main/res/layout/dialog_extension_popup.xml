@@ -3,7 +3,7 @@
     android:id="@+id/extension_popup_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_settings_card"
+    android:background="@drawable/bg_glass_card"
     android:clipToOutline="true"
     android:orientation="vertical">
 
@@ -24,7 +24,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/glass_text_primary"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -41,7 +41,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/menu_divider" />
+        android:background="@color/glass_divider" />
 
     <org.mozilla.geckoview.GeckoView
         android:id="@+id/extension_popup_view"

@@ -2,29 +2,34 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?android:attr/selectableItemBackground"
-    android:clickable="true"
-    android:focusable="true"
+    android:layout_marginStart="16dp"
+    android:layout_marginEnd="16dp"
+    android:layout_marginBottom="6dp"
+    android:background="@drawable/bg_glass_row"
     android:gravity="center_vertical"
-    android:minHeight="64dp"
+    android:minHeight="76dp"
     android:orientation="horizontal"
-    android:paddingStart="16dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="4dp"
-    android:paddingBottom="8dp">
+    android:paddingStart="12dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="10dp"
+    android:foreground="?android:attr/selectableItemBackground">
 
     <ImageView
         android:id="@+id/library_favicon"
-        android:layout_width="22dp"
-        android:layout_height="22dp"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="@drawable/bg_glass_badge"
         android:contentDescription="@null"
+        android:padding="10dp"
         android:scaleType="fitCenter"
-        android:src="@drawable/ic_globe" />
+        android:src="@drawable/ic_globe"
+        android:tint="@color/glass_teal" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="14dp"
+        android:layout_marginStart="12dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -34,7 +39,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/glass_text_primary"
             android:textSize="15sp" />
 
         <TextView
@@ -44,7 +49,7 @@
             android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/text_secondary"
+            android:textColor="@color/glass_text_secondary"
             android:textSize="12sp" />
 
         <TextView
@@ -54,8 +59,18 @@
             android:layout_marginTop="2dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/text_secondary"
+            android:textColor="@color/glass_text_secondary"
             android:textSize="11sp" />
+
+        <ProgressBar
+            android:id="@+id/library_progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="6dp"
+            android:max="100"
+            android:progressTint="@color/glass_teal"
+            android:visibility="gone" />
     </LinearLayout>
 
     <ImageButton
@@ -64,8 +79,9 @@
         android:layout_height="40dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:padding="9dp"
-        android:visibility="gone"
-        android:src="@drawable/ic_delete" />
+        android:src="@drawable/ic_stop"
+        android:tint="@color/glass_teal"
+        android:visibility="gone" />
 
     <ImageButton
         android:id="@+id/library_item_delete"
@@ -73,5 +89,6 @@
         android:layout_height="40dp"
         android:background="?android:attr/selectableItemBackgroundBorderless"
         android:padding="9dp"
-        android:src="@drawable/ic_delete" />
+        android:src="@drawable/ic_delete"
+        android:tint="@color/glass_text_secondary" />
 </LinearLayout>

@@ -8,6 +8,7 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.TypedValue
@@ -27,9 +28,6 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
 
 /**
  * Full-screen settings in the style of Firefox for Android: category headers,
@@ -46,6 +44,10 @@ class SettingsActivity : OxideActivity() {
 
     private val screens = ArrayDeque<Screen>()
     private val toggleRefreshers = ArrayList<() -> Unit>()
+    private val permissionRefreshers = ArrayList<() -> Unit>()
+
+    private val sitePermissions: SitePermissionStore
+        get() = (application as OxideApplication).sitePermissions
 
     private val fastOutSlowIn: Interpolator = PathInterpolator(0.4f, 0f, 0.2f, 1f)
     private var pageAnimator: Animator? = null
@@ -71,15 +73,12 @@ class SettingsActivity : OxideActivity() {
         setContentView(R.layout.activity_settings)
 
         root = findViewById(R.id.settings_root)
-        titleView = findViewById(R.id.settings_title)
+        titleView = findViewById(R.id.glass_header_title)
         contentView = findViewById(R.id.settings_content)
         scrollView = findViewById(R.id.settings_scroll)
         pageView = findViewById(R.id.settings_page)
-        findViewById<View>(R.id.settings_back).setOnClickListener { navigateBack() }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            applyEdgeToEdgeInsets()
-        }
+        GlassUi.setupWindow(this, root)
+        GlassUi.bindHeader(findViewById(R.id.settings_header), "", ::navigateBack)
 
         applyOpenTransition()
         onBackPressedDispatcher.addCallback(this, backCallback)
@@ -92,6 +91,7 @@ class SettingsActivity : OxideActivity() {
         super.onResume()
         if (::settings.isInitialized) {
             refreshToggles()
+            refreshPermissionRows()
         }
     }
 
@@ -119,37 +119,17 @@ class SettingsActivity : OxideActivity() {
         titleView.setText(screen.titleRes)
         contentView.removeAllViews()
         toggleRefreshers.clear()
+        permissionRefreshers.clear()
         scrollView.scrollTo(0, 0)
 
-        var card: LinearLayout? = null
-        var cardHasRows = false
         for (row in screen.rows()) {
             if (row is Row.Section) {
-                card = null
-                cardHasRows = false
-                contentView.addView(buildSectionHeader(row.titleRes))
+                contentView.addView(GlassUi.sectionHeader(this, getString(row.titleRes)))
                 continue
             }
-            if (card == null) {
-                card = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = ContextCompat.getDrawable(this@SettingsActivity, R.drawable.bg_settings_card)
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                    ).apply {
-                        setMargins(dp(16), 0, dp(16), dp(8))
-                    }
-                }
-                contentView.addView(card)
-                cardHasRows = false
-            }
-            val target = card
-            if (cardHasRows) {
-                target.addView(buildDivider())
-            }
-            target.addView(buildRow(row))
-            cardHasRows = true
+            val card = GlassUi.card(this)
+            card.addView(buildRow(row))
+            contentView.addView(card)
         }
 
         if (snapshot != null) {
@@ -177,7 +157,7 @@ class SettingsActivity : OxideActivity() {
         val snapshot = ImageView(this).apply {
             setImageBitmap(bitmap)
             scaleType = ImageView.ScaleType.FIT_XY
-            setBackgroundColor(color(R.color.chrome_bg))
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -302,30 +282,6 @@ class SettingsActivity : OxideActivity() {
         private const val PAGE_PARALLAX_FRACTION = 0.25f
     }
 
-    private fun buildSectionHeader(titleRes: Int): TextView {
-        val header = TextView(this)
-        header.text = getString(titleRes).uppercase()
-        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        header.typeface = Typeface.DEFAULT_BOLD
-        header.letterSpacing = 0.08f
-        header.setTextColor(color(R.color.text_secondary))
-        val first = contentView.childCount == 0
-        header.setPadding(dp(32), if (first) dp(14) else dp(24), dp(16), dp(8))
-        return header
-    }
-
-    private fun buildDivider(): View {
-        val divider = View(this)
-        divider.setBackgroundColor(color(R.color.settings_divider))
-        divider.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(1),
-        ).apply {
-            marginStart = dp(16)
-        }
-        return divider
-    }
-
     private fun buildRow(row: Row): View {
         return when (row) {
             is Row.Section -> error("sections are handled by render()")
@@ -334,80 +290,27 @@ class SettingsActivity : OxideActivity() {
             is Row.Choice -> buildChoiceRow(row)
             is Row.Action -> buildActionRow(row)
             is Row.Info -> buildInfoRow(row)
+            is Row.Permission -> buildPermissionRow(row)
             is Row.Slider -> buildSliderRow(row)
         }
     }
 
-    private fun baseRow(clickable: Boolean): LinearLayout {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.minimumHeight = dp(56)
-        row.setPadding(dp(16), dp(10), dp(16), dp(10))
-        row.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        )
-        if (clickable) {
-            row.isClickable = true
-            row.isFocusable = true
-            val value = TypedValue()
-            theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)
-            if (value.resourceId != 0) {
-                row.setBackgroundResource(value.resourceId)
-            }
+    private fun baseRow(clickable: Boolean): LinearLayout =
+        GlassUi.row(this, clickable).apply {
+            setPadding(dp(16), dp(10), dp(12), dp(10))
         }
-        return row
-    }
 
     private fun textColumn(titleRes: Int, subtitle: CharSequence?, subtitleColor: Int): LinearLayout =
-        textColumn(getString(titleRes), subtitle, subtitleColor)
+        GlassUi.textColumn(this, getString(titleRes), subtitle, subtitleColor)
 
-    private fun textColumn(titleText: CharSequence, subtitle: CharSequence?, subtitleColor: Int): LinearLayout {
-        val column = LinearLayout(this)
-        column.orientation = LinearLayout.VERTICAL
-        column.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-
-        val title = TextView(this)
-        title.text = titleText
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        title.setTextColor(color(R.color.text_primary))
-        title.maxLines = 1
-        title.ellipsize = android.text.TextUtils.TruncateAt.END
-        column.addView(title)
-
-        if (!subtitle.isNullOrEmpty()) {
-            val summary = TextView(this)
-            summary.text = subtitle
-            summary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            summary.setTextColor(subtitleColor)
-            summary.maxLines = 2
-            summary.setPadding(0, dp(2), 0, 0)
-            column.addView(summary)
-        }
-        return column
-    }
+    private fun textColumn(titleText: CharSequence, subtitle: CharSequence?, subtitleColor: Int): LinearLayout =
+        GlassUi.textColumn(this, titleText, subtitle, subtitleColor)
 
     private fun buildToggleRow(row: Row.Toggle): View {
         val view = baseRow(clickable = true)
-        view.addView(textColumn(row.titleRes, row.summaryRes?.let(::getString), color(R.color.text_secondary)))
+        view.addView(textColumn(row.titleRes, row.summaryRes?.let(::getString), color(R.color.glass_text_secondary)))
 
-        val toggle = Switch(this)
-        toggle.showText = false
-        toggle.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            marginStart = dp(12)
-        }
-        toggle.trackTintList = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(color(R.color.accent), color(R.color.switch_track_off)),
-        )
-        toggle.thumbTintList = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(color(R.color.switch_thumb_on), color(R.color.switch_thumb_off)),
-        )
+        val toggle = GlassUi.toggle(this, row.checked())
 
         var updating = false
         val setChecked = { checked: Boolean ->
@@ -430,40 +333,26 @@ class SettingsActivity : OxideActivity() {
     private fun buildValueRow(row: Row.Value): View {
         val view = baseRow(clickable = true)
         val subtitle = row.value().toString()
-        view.addView(textColumn(row.titleRes, subtitle.ifEmpty { null }, color(R.color.accent)))
-        view.addView(chevron())
+        view.addView(textColumn(row.titleRes, subtitle.ifEmpty { null }, color(R.color.glass_teal)))
+        view.addView(GlassUi.chevron(this))
         view.setOnClickListener { row.onClick() }
         return view
     }
 
     private fun buildChoiceRow(row: Row.Choice): View {
         val view = baseRow(clickable = true)
-        if (row.iconRes != null || row.iconUrl != null) {
-            val icon = ImageView(this)
-            if (row.iconRes != null) {
-                icon.setImageResource(row.iconRes)
-            } else if (row.iconUrl != null) {
-                FaviconLoader.load(icon, row.iconUrl, false, R.drawable.ic_globe, monochrome = true)
-            }
-            icon.imageTintList = ContextCompat.getColorStateList(this, R.color.icon_tint)
-            val size = dp(24)
-            icon.layoutParams = LinearLayout.LayoutParams(size, size).apply {
-                marginEnd = dp(16)
-            }
-            icon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            view.addView(icon)
-        }
+        val title = row.titleText ?: getString(row.titleRes ?: error("choice row needs a title"))
         view.addView(
             textColumn(
-                row.titleText ?: getString(row.titleRes ?: error("choice row needs a title")),
-                row.summaryRes?.let(::getString),
-                color(R.color.text_secondary),
+                title,
+                row.summaryText ?: row.summaryRes?.let(::getString),
+                color(R.color.glass_text_secondary),
             ),
         )
         val remove = row.onRemove?.let { onRemove ->
             ImageView(this).apply {
                 setImageResource(R.drawable.ic_delete)
-                imageTintList = ColorStateList.valueOf(color(R.color.text_secondary))
+                imageTintList = ColorStateList.valueOf(color(R.color.glass_text_secondary))
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 setPadding(dp(10), dp(10), dp(10), dp(10))
                 layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
@@ -483,7 +372,7 @@ class SettingsActivity : OxideActivity() {
         }
         val check = ImageView(this)
         check.setImageResource(R.drawable.ic_check)
-        check.imageTintList = ColorStateList.valueOf(color(R.color.accent))
+        check.imageTintList = ColorStateList.valueOf(color(R.color.glass_teal))
         val size = dp(20)
         check.layoutParams = LinearLayout.LayoutParams(size, size).apply {
             marginStart = dp(12)
@@ -496,28 +385,60 @@ class SettingsActivity : OxideActivity() {
     }
 
     private fun buildActionRow(row: Row.Action): View {
-        val view = baseRow(clickable = true)
+        val label = GlassUi.actionButton(this, getString(row.titleRes), row.destructive) { row.onClick() }
+        val view = baseRow(clickable = false)
         view.gravity = Gravity.CENTER
-        val label = TextView(this)
-        label.setText(row.titleRes)
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        label.typeface = Typeface.DEFAULT_BOLD
-        label.setTextColor(color(if (row.destructive) R.color.danger else R.color.accent))
         view.addView(label)
-        view.setOnClickListener { row.onClick() }
         return view
     }
 
     private fun buildInfoRow(row: Row.Info): View {
         val view = baseRow(clickable = false)
-        view.addView(textColumn(row.titleRes, row.value, color(R.color.text_secondary)))
+        view.addView(textColumn(row.titleRes, row.value, color(R.color.glass_text_secondary)))
+        return view
+    }
+
+    private fun buildPermissionRow(row: Row.Permission): View {
+        val view = baseRow(clickable = true)
+        val icon = ImageView(this).apply {
+            setImageResource(row.iconRes)
+            imageTintList = ColorStateList.valueOf(color(R.color.glass_teal))
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                marginEnd = dp(14)
+            }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        view.addView(icon)
+        view.addView(textColumn(row.titleRes, null, color(R.color.glass_text_secondary)))
+        val status = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            maxLines = 2
+            gravity = Gravity.END
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginStart = dp(8) }
+        }
+        view.addView(status)
+        view.addView(GlassUi.chevron(this))
+        val refresh = {
+            status.text = row.status()
+            status.setTextColor(
+                color(if (row.statusIsError()) R.color.danger else R.color.glass_teal),
+            )
+        }
+        refresh()
+        view.setOnClickListener { row.onClick() }
+        permissionRefreshers.add { refresh() }
         return view
     }
 
     private fun buildSliderRow(row: Row.Slider): View {
         val container = LinearLayout(this)
         container.orientation = LinearLayout.VERTICAL
-        container.setPadding(dp(16), dp(12), dp(16), dp(16))
+        container.setPadding(dp(16), dp(12), dp(12), dp(16))
         container.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -529,7 +450,7 @@ class SettingsActivity : OxideActivity() {
         val title = TextView(this)
         title.setText(row.titleRes)
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        title.setTextColor(color(R.color.text_primary))
+        title.setTextColor(color(R.color.glass_text_primary))
         title.maxLines = 1
         title.ellipsize = android.text.TextUtils.TruncateAt.END
         title.layoutParams = LinearLayout.LayoutParams(
@@ -540,7 +461,7 @@ class SettingsActivity : OxideActivity() {
         val value = TextView(this)
         value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
         value.typeface = Typeface.DEFAULT_BOLD
-        value.setTextColor(color(R.color.accent))
+        value.setTextColor(color(R.color.glass_teal))
         value.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.WRAP_CONTENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -553,7 +474,7 @@ class SettingsActivity : OxideActivity() {
             val summary = TextView(this)
             summary.setText(summaryRes)
             summary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            summary.setTextColor(color(R.color.text_secondary))
+            summary.setTextColor(color(R.color.glass_text_secondary))
             summary.maxLines = 3
             summary.setPadding(0, dp(2), 0, 0)
             container.addView(summary)
@@ -562,8 +483,8 @@ class SettingsActivity : OxideActivity() {
         val seek = SeekBar(this)
         seek.max = (200 - 50) / 5
         seek.splitTrack = false
-        seek.progressTintList = ColorStateList.valueOf(color(R.color.accent))
-        seek.thumbTintList = ColorStateList.valueOf(color(R.color.accent))
+        seek.progressTintList = ColorStateList.valueOf(color(R.color.glass_teal))
+        seek.thumbTintList = ColorStateList.valueOf(color(R.color.glass_teal))
         seek.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -571,8 +492,8 @@ class SettingsActivity : OxideActivity() {
 
         val preview = TextView(this)
         preview.setText(R.string.settings_accessibility_preview)
-        preview.setTextColor(color(R.color.text_primary))
-        preview.background = ContextCompat.getDrawable(this, R.drawable.bg_tab_card)
+        preview.setTextColor(color(R.color.glass_text_primary))
+        preview.background = ContextCompat.getDrawable(this, R.drawable.bg_glass_card)
         preview.setPadding(dp(12), dp(10), dp(12), dp(10))
         preview.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -602,19 +523,14 @@ class SettingsActivity : OxideActivity() {
         return container
     }
 
-    private fun chevron(): ImageView {
-        val chevron = ImageView(this)
-        chevron.setImageResource(R.drawable.ic_chevron_right)
-        chevron.imageTintList = ColorStateList.valueOf(color(R.color.text_secondary))
-        val size = dp(20)
-        chevron.layoutParams = LinearLayout.LayoutParams(size, size).apply {
-            marginStart = dp(8)
-        }
-        return chevron
-    }
-
     private fun refreshToggles() {
         for (refresh in toggleRefreshers.toList()) {
+            refresh()
+        }
+    }
+
+    private fun refreshPermissionRows() {
+        for (refresh in permissionRefreshers.toList()) {
             refresh()
         }
     }
@@ -827,7 +743,8 @@ class SettingsActivity : OxideActivity() {
     }
 
     private fun sitePermissionsValue(): CharSequence {
-        val policies = SitePermissionType.entries
+        val policies = SitePermissionKind.entries
+            .filter { it != SitePermissionKind.AUTOPLAY }
             .map { settings.sitePermission(it) }
             .toSet()
         return if (policies.size == 1) {
@@ -943,33 +860,137 @@ class SettingsActivity : OxideActivity() {
 
     private fun buildSitePermissionsScreen(): Screen =
         Screen(R.string.settings_site_permissions_title) {
-            SitePermissionType.entries.map { type ->
-                Row.Value(
-                    titleRes = type.labelRes,
-                    value = { getString(settings.sitePermission(type).labelRes) },
-                    onClick = { push(buildSitePermissionPolicyScreen(type)) },
+            buildList {
+                add(Row.Section(R.string.settings_permissions_title))
+                for (kind in SitePermissionKind.entries) {
+                    add(
+                        Row.Permission(
+                            iconRes = kind.iconRes,
+                            titleRes = kind.labelRes,
+                            status = { permissionStatus(kind) },
+                            statusIsError = { isAndroidBlocked(kind) },
+                            onClick = {
+                                if (isAndroidBlocked(kind)) {
+                                    openAppInfo()
+                                } else {
+                                    push(buildSitePermissionPolicyScreen(kind))
+                                }
+                            },
+                        ),
+                    )
+                }
+                add(
+                    Row.Permission(
+                        iconRes = R.drawable.ic_globe,
+                        titleRes = R.string.settings_permissions_exceptions,
+                        status = {
+                            getString(
+                                R.string.settings_permissions_exceptions_count,
+                                sitePermissions.entries().map { it.origin }.distinct().size,
+                            )
+                        },
+                        statusIsError = { false },
+                        onClick = { push(buildExceptionsScreen()) },
+                    ),
                 )
-            } + Row.Toggle(
-                titleRes = R.string.settings_auto_revoke_permissions,
-                summaryRes = R.string.settings_auto_revoke_permissions_summary,
-                checked = { settings.autoRevokePermissions },
-                onChange = { enabled -> settings.autoRevokePermissions = enabled },
-            )
-        }
-
-    private fun buildSitePermissionPolicyScreen(type: SitePermissionType): Screen =
-        Screen(type.labelRes) {
-            SitePermissionPolicy.entries.map { policy ->
-                Row.Choice(
-                    titleRes = policy.labelRes,
-                    selected = settings.sitePermission(type) == policy,
-                    onClick = {
-                        settings.setSitePermission(type, policy)
-                        popAndRefresh()
-                    },
+                add(
+                    Row.Toggle(
+                        titleRes = R.string.settings_auto_revoke_permissions,
+                        summaryRes = R.string.settings_auto_revoke_permissions_summary,
+                        checked = { settings.autoRevokePermissions },
+                        onChange = { enabled -> settings.autoRevokePermissions = enabled },
+                    ),
                 )
             }
         }
+
+    private fun permissionStatus(kind: SitePermissionKind): CharSequence {
+        if (isAndroidBlocked(kind)) {
+            return getString(R.string.settings_permissions_blocked_by_android)
+        }
+        return if (kind == SitePermissionKind.AUTOPLAY) {
+            getString(settings.autoplayPolicy.labelRes)
+        } else {
+            getString(settings.sitePermission(kind).labelRes)
+        }
+    }
+
+    private fun isAndroidBlocked(kind: SitePermissionKind): Boolean =
+        kind.usesAndroidPermission && !SitePermissionAndroid.isGranted(this, kind)
+
+    private fun openAppInfo() {
+        runCatching {
+            startActivity(
+                Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName"),
+                ),
+            )
+        }
+    }
+
+    private fun buildSitePermissionPolicyScreen(kind: SitePermissionKind): Screen =
+        Screen(kind.labelRes) {
+            if (kind == SitePermissionKind.AUTOPLAY) {
+                AutoplayPolicy.entries.map { policy ->
+                    Row.Choice(
+                        titleRes = policy.labelRes,
+                        selected = settings.autoplayPolicy == policy,
+                        onClick = {
+                            settings.autoplayPolicy = policy
+                            applyRuntimeSettings()
+                            popAndRefresh()
+                        },
+                    )
+                }
+            } else {
+                SitePermissionPolicy.entries.map { policy ->
+                    Row.Choice(
+                        titleRes = policy.labelRes,
+                        selected = settings.sitePermission(kind) == policy,
+                        onClick = {
+                            settings.setSitePermission(kind, policy)
+                            popAndRefresh()
+                        },
+                    )
+                }
+            }
+        }
+
+    private fun buildExceptionsScreen(): Screen =
+        Screen(R.string.settings_permissions_exceptions) {
+            val exceptions = sitePermissions.entries().groupBy { it.origin }
+            if (exceptions.isEmpty()) {
+                listOf(
+                    Row.Info(
+                        titleRes = R.string.settings_permissions_exceptions_empty,
+                        value = "",
+                    ),
+                )
+            } else {
+                exceptions.map { (origin, entries) ->
+                    Row.Choice(
+                        titleText = origin,
+                        summaryText = entries.joinToString(", ") {
+                            getString(it.kind.labelRes)
+                        },
+                        selected = false,
+                        onClick = {},
+                        onRemove = { removeExceptions(origin) },
+                    )
+                }
+            }
+        }
+
+    private fun removeExceptions(origin: String) {
+        val kinds = sitePermissions.entries()
+            .filter { it.origin == origin }
+            .map { it.kind }
+        sitePermissions.removeOrigin(origin)
+        val runtime = (application as OxideApplication).runtime
+        kinds.forEach { SitePermissionGecko.revoke(runtime, origin, it) }
+        render()
+    }
 
     private fun buildClearDataScreen(): Screen = Screen(R.string.settings_clear_data_title) {
         buildList {
@@ -1043,8 +1064,8 @@ class SettingsActivity : OxideActivity() {
             hint = getString(R.string.settings_doh_custom_hint)
             setText(settings.dohCustomUri)
             setSingleLine(true)
-            setTextColor(color(R.color.text_primary))
-            setHintTextColor(color(R.color.text_secondary))
+            setTextColor(color(R.color.glass_text_primary))
+            setHintTextColor(color(R.color.glass_text_secondary))
         }
         val container = FrameLayout(this).apply {
             setPadding(dp(24), dp(8), dp(24), 0)
@@ -1153,16 +1174,16 @@ class SettingsActivity : OxideActivity() {
                 android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
             hint = getString(R.string.search_engine_custom_name_hint)
             setSingleLine(true)
-            setTextColor(color(R.color.text_primary))
-            setHintTextColor(color(R.color.text_secondary))
+            setTextColor(color(R.color.glass_text_primary))
+            setHintTextColor(color(R.color.glass_text_secondary))
         }
         val urlInput = EditText(this).apply {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_URI
             hint = getString(R.string.search_engine_custom_url_hint)
             setSingleLine(true)
-            setTextColor(color(R.color.text_primary))
-            setHintTextColor(color(R.color.text_secondary))
+            setTextColor(color(R.color.glass_text_primary))
+            setHintTextColor(color(R.color.glass_text_secondary))
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1263,21 +1284,6 @@ class SettingsActivity : OxideActivity() {
         }
     }
 
-    private fun applyEdgeToEdgeInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
-            )
-            view.updatePadding(
-                left = bars.left,
-                top = bars.top,
-                right = bars.right,
-                bottom = bars.bottom,
-            )
-            insets
-        }
-    }
-
     private fun color(resId: Int): Int = ContextCompat.getColor(this, resId)
 
     private fun dp(value: Int): Int =
@@ -1309,6 +1315,7 @@ class SettingsActivity : OxideActivity() {
             val titleRes: Int? = null,
             val titleText: CharSequence? = null,
             val summaryRes: Int? = null,
+            val summaryText: CharSequence? = null,
             val iconRes: Int? = null,
             val iconUrl: String? = null,
             val onRemove: (() -> Unit)? = null,
@@ -1321,6 +1328,14 @@ class SettingsActivity : OxideActivity() {
         ) : Row()
 
         class Info(val titleRes: Int, val value: CharSequence) : Row()
+
+        class Permission(
+            val iconRes: Int,
+            val titleRes: Int,
+            val status: () -> CharSequence,
+            val statusIsError: () -> Boolean,
+            val onClick: () -> Unit,
+        ) : Row()
 
         class Slider(
             val titleRes: Int,

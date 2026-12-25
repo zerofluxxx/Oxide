@@ -182,14 +182,18 @@ class SettingsStore(context: Context) {
                 .apply()
         }
 
-    fun sitePermission(type: SitePermissionType): SitePermissionPolicy =
+    var autoplayPolicy: AutoplayPolicy
+        get() = AutoplayPolicy.fromId(prefs.getString(KEY_AUTOPLAY_POLICY, null))
+        set(value) = prefs.edit().putString(KEY_AUTOPLAY_POLICY, value.id).apply()
+
+    fun sitePermission(type: SitePermissionKind): SitePermissionPolicy =
         SitePermissionPolicy.fromId(prefs.getString(sitePermissionKey(type), null))
 
-    fun setSitePermission(type: SitePermissionType, policy: SitePermissionPolicy) {
+    fun setSitePermission(type: SitePermissionKind, policy: SitePermissionPolicy) {
         prefs.edit().putString(sitePermissionKey(type), policy.id).apply()
     }
 
-    private fun sitePermissionKey(type: SitePermissionType): String =
+    private fun sitePermissionKey(type: SitePermissionKind): String =
         "$KEY_SITE_PERMISSION_PREFIX${type.id}"
 
     private companion object {
@@ -218,6 +222,7 @@ class SettingsStore(context: Context) {
         const val KEY_EXTERNAL_LINKS = "external_link_policy"
         const val KEY_CLEAR_TYPES = "clear_data_types"
         const val KEY_CLEAR_ON_EXIT_TYPES = "clear_on_exit_types"
+        const val KEY_AUTOPLAY_POLICY = "autoplay_policy"
         const val KEY_SITE_PERMISSION_PREFIX = "site_permission_"
     }
 }

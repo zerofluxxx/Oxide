@@ -111,7 +111,7 @@ class OxideDialog(private val context: Context) {
         button.setTextColor(
             ContextCompat.getColor(
                 context,
-                if (destructive) R.color.danger else R.color.accent,
+                if (destructive) R.color.danger else R.color.glass_teal,
             ),
         )
         button.minWidth = dp(64)

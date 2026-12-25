@@ -3,8 +3,8 @@
     <style name="Theme.Oxide" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/chrome_bg</item>
         <item name="android:colorAccent">@color/accent</item>
-        <item name="android:statusBarColor">@color/chrome_bg</item>
-        <item name="android:navigationBarColor">@color/chrome_bg</item>
+        <item name="android:statusBarColor">@color/glass_home_top</item>
+        <item name="android:navigationBarColor">@color/glass_home_bottom</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
@@ -13,5 +13,15 @@
     <style name="BrowserMenuAnimation">
         <item name="android:windowEnterAnimation">@anim/menu_enter</item>
         <item name="android:windowExitAnimation">@anim/menu_exit</item>
+    </style>
+
+    <style name="GlassSheetAnimation">
+        <item name="android:windowEnterAnimation">@anim/sheet_enter</item>
+        <item name="android:windowExitAnimation">@anim/sheet_exit</item>
+    </style>
+
+    <style name="GlassScrimAnimation">
+        <item name="android:windowEnterAnimation">@anim/scrim_enter</item>
+        <item name="android:windowExitAnimation">@anim/scrim_exit</item>
     </style>
 </resources>

@@ -1,6 +1,7 @@
 package com.oxide.browser
 
 import android.content.ActivityNotFoundException
+import android.content.res.ColorStateList
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -11,13 +12,14 @@ import android.text.format.Formatter
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
+import androidx.annotation.StringRes
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -29,12 +31,20 @@ import androidx.recyclerview.widget.RecyclerView
 class LibraryActivity : OxideActivity() {
 
     private lateinit var titleView: TextView
-    private lateinit var clearButton: ImageButton
-    private lateinit var emptyView: TextView
+    private lateinit var emptyContainer: FrameLayout
+    private lateinit var filters: View
+    private lateinit var chips: LinearLayout
     private lateinit var adapter: LibraryAdapter
 
     private lateinit var mode: String
+    private var downloadFilter = DownloadFilter.ALL
     private val rows = ArrayList<LibraryRow>()
+
+    private enum class DownloadFilter(@StringRes val labelRes: Int) {
+        ALL(R.string.download_filter_all),
+        RUNNING(R.string.download_filter_running),
+        COMPLETED(R.string.download_filter_completed),
+    }
 
     private val settings: SettingsStore
         get() = (application as OxideApplication).settings
@@ -68,39 +78,63 @@ class LibraryActivity : OxideActivity() {
         mode = intent.getStringExtra(EXTRA_MODE) ?: MODE_HISTORY
 
         val root = findViewById<View>(R.id.library_root)
-        titleView = findViewById(R.id.library_title)
-        clearButton = findViewById(R.id.library_clear)
-        emptyView = findViewById(R.id.library_empty)
+        titleView = findViewById(R.id.glass_header_title)
+        emptyContainer = findViewById(R.id.library_empty_container)
+        filters = findViewById(R.id.library_filters)
+        chips = findViewById(R.id.library_chips)
         val list = findViewById<RecyclerView>(R.id.library_list)
 
-        titleView.setText(
+        val title = getString(
             when (mode) {
                 MODE_BOOKMARKS -> R.string.bookmarks_title
                 MODE_DOWNLOADS -> R.string.downloads
                 else -> R.string.history_title
             },
         )
-        emptyView.setText(
-            when (mode) {
-                MODE_BOOKMARKS -> R.string.bookmarks_empty
-                MODE_DOWNLOADS -> R.string.downloads_empty
-                else -> R.string.history_empty
-            },
+        GlassUi.setupWindow(this, root)
+        GlassUi.bindHeader(
+            findViewById(R.id.library_header),
+            title,
+            ::finish,
+            actionDescription = if (mode == MODE_HISTORY) R.string.action_clear_history else null,
+            actionIcon = if (mode == MODE_HISTORY) R.drawable.ic_delete else null,
+            onAction = if (mode == MODE_HISTORY) ::confirmClearBrowsingData else null,
         )
-        clearButton.visibility = if (mode == MODE_HISTORY) View.VISIBLE else View.GONE
-        if (mode == MODE_HISTORY) {
-            clearButton.setOnClickListener { confirmClearBrowsingData() }
-        }
 
-        findViewById<View>(R.id.library_back).setOnClickListener { finish() }
+        emptyContainer.addView(
+            GlassUi.emptyState(
+                this,
+                getString(
+                    when (mode) {
+                        MODE_BOOKMARKS -> R.string.bookmarks_empty
+                        MODE_DOWNLOADS -> R.string.downloads_empty
+                        else -> R.string.history_empty
+                    },
+                ),
+                when (mode) {
+                    MODE_BOOKMARKS -> R.drawable.ic_star
+                    MODE_DOWNLOADS -> R.drawable.ic_download
+                    else -> R.drawable.ic_history
+                },
+            ),
+        )
+
+        if (mode == MODE_DOWNLOADS) {
+            filters.visibility = View.VISIBLE
+            for (filter in DownloadFilter.entries) {
+                val chip = GlassUi.chip(this, getString(filter.labelRes), filter == downloadFilter)
+                chip.setOnClickListener {
+                    downloadFilter = filter
+                    bindChips()
+                    reload()
+                }
+                chips.addView(chip)
+            }
+        }
 
         adapter = LibraryAdapter()
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            applyEdgeToEdgeInsets(root)
-        }
         reload()
         val pendingInstall = intent.getStringExtra(EXTRA_INSTALL_URI)
         if (!pendingInstall.isNullOrEmpty()) {
@@ -128,6 +162,15 @@ class LibraryActivity : OxideActivity() {
         super.onPause()
     }
 
+    private fun bindChips() {
+        for (index in DownloadFilter.entries.indices) {
+            val selected = DownloadFilter.entries[index] == downloadFilter
+            chips.getChildAt(index).setBackgroundResource(
+                if (selected) R.drawable.bg_glass_chip_active else R.drawable.bg_glass_chip,
+            )
+        }
+    }
+
     private fun reload() {
         rows.clear()
         when (mode) {
@@ -145,14 +188,22 @@ class LibraryActivity : OxideActivity() {
             }
             MODE_DOWNLOADS -> {
                 for (entry in downloads.all()) {
-                    rows.add(
-                        LibraryRow(
-                            title = entry.name,
-                            url = downloadStatusText(entry),
-                            timestamp = entry.downloadedAt,
-                            source = entry,
-                        ),
-                    )
+                    val included = when (downloadFilter) {
+                        DownloadFilter.ALL -> true
+                        DownloadFilter.RUNNING -> entry.status == DownloadStatus.RUNNING ||
+                            entry.status == DownloadStatus.PAUSED
+                        DownloadFilter.COMPLETED -> entry.status == DownloadStatus.COMPLETED
+                    }
+                    if (included) {
+                        rows.add(
+                            LibraryRow(
+                                title = entry.name,
+                                url = downloadStatusText(entry),
+                                timestamp = entry.downloadedAt,
+                                source = entry,
+                            ),
+                        )
+                    }
                 }
             }
             else -> {
@@ -169,7 +220,7 @@ class LibraryActivity : OxideActivity() {
             }
         }
         adapter.notifyDataSetChanged()
-        emptyView.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+        emptyContainer.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun delete(row: LibraryRow) {
@@ -306,21 +357,6 @@ class LibraryActivity : OxideActivity() {
         finish()
     }
 
-    private fun applyEdgeToEdgeInsets(root: View) {
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
-            )
-            view.updatePadding(
-                left = bars.left,
-                top = bars.top,
-                right = bars.right,
-                bottom = bars.bottom,
-            )
-            insets
-        }
-    }
-
     private inner class LibraryAdapter : RecyclerView.Adapter<LibraryViewHolder>() {
 
         override fun getItemCount(): Int = rows.size
@@ -342,10 +378,12 @@ class LibraryActivity : OxideActivity() {
         private val title: TextView = itemView.findViewById(R.id.library_item_title)
         private val url: TextView = itemView.findViewById(R.id.library_item_url)
         private val time: TextView = itemView.findViewById(R.id.library_item_time)
+        private val progress: ProgressBar = itemView.findViewById(R.id.library_progress)
         private val actionButton: ImageButton = itemView.findViewById(R.id.library_item_action)
         private val deleteButton: ImageButton = itemView.findViewById(R.id.library_item_delete)
 
         fun bind(row: LibraryRow) {
+            itemView.isClickable = true
             title.text = row.title
             url.text = row.url
             val relative = DateUtils.getRelativeTimeSpanString(
@@ -359,11 +397,24 @@ class LibraryActivity : OxideActivity() {
                 val running = entry?.status == DownloadStatus.RUNNING
                 val canResume = entry?.canResume == true
                 if (entry != null) {
+                    favicon.imageTintList = null
                     favicon.setImageDrawable(
                         DownloadFileIcons.drawable(entry.name, entry.mimeType),
                     )
                 } else {
+                    favicon.imageTintList = ColorStateList.valueOf(
+                        GlassUi.color(itemView.context, R.color.glass_teal),
+                    )
                     favicon.setImageResource(R.drawable.ic_download)
+                }
+                progress.visibility = if (running) View.VISIBLE else View.GONE
+                if (running) {
+                    progress.isIndeterminate = entry?.size == 0L
+                    progress.progress = if (entry != null && entry.size > 0L) {
+                        ((entry.downloaded * 100) / entry.size).toInt().coerceIn(0, 100)
+                    } else {
+                        0
+                    }
                 }
                 if (entry != null && (running || canResume)) {
                     actionButton.visibility = View.VISIBLE
@@ -403,9 +454,15 @@ class LibraryActivity : OxideActivity() {
                     }
                 }
             } else {
+                progress.visibility = View.GONE
                 actionButton.visibility = View.GONE
                 actionButton.setOnClickListener(null)
-                FaviconLoader.load(favicon, row.url, false, R.drawable.ic_globe)
+                FaviconLoader.load(
+                    favicon,
+                    row.url,
+                    false,
+                    if (mode == MODE_BOOKMARKS) R.drawable.ic_star else R.drawable.ic_globe,
+                )
                 deleteButton.setImageResource(R.drawable.ic_delete)
                 deleteButton.contentDescription = itemView.context.getString(
                     if (mode == MODE_BOOKMARKS) {

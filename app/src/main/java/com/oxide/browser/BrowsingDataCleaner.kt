@@ -30,6 +30,9 @@ object BrowsingDataCleaner {
             if (ClearDataType.DOWNLOADS in types) {
                 app.downloads.clear()
             }
+            if (ClearDataType.SITE_SETTINGS in types) {
+                app.sitePermissions.clear()
+            }
             if (clearThumbnails) {
                 ThumbnailStore.deleteAll(context.cacheDir)
             }

@@ -63,6 +63,7 @@ object GeckoConfig {
         applyBooleanPrefs(PrivacyHardening.booleanPrefs)
         applyIntPrefs(PrivacyHardening.intPrefs)
         applyBooleanPrefs(settings.webrtcIpHandlingPolicy.prefs)
+        applyAutoplayPolicy(settings)
     }
 
     @OptIn(ExperimentalGeckoViewApi::class)
@@ -85,6 +86,15 @@ object GeckoConfig {
                 GeckoPreferenceController.PREF_BRANCH_USER,
             )
         }
+    }
+
+    @OptIn(ExperimentalGeckoViewApi::class)
+    private fun applyAutoplayPolicy(settings: SettingsStore) {
+        GeckoPreferenceController.setGeckoPref(
+            "media.autoplay.default",
+            settings.autoplayPolicy.geckoPrefValue,
+            GeckoPreferenceController.PREF_BRANCH_USER,
+        )
     }
 
     private fun applyDohToBuilder(

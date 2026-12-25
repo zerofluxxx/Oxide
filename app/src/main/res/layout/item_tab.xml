@@ -3,10 +3,10 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="6dp"
-    android:background="@drawable/bg_tab_card"
+    android:background="@drawable/bg_glass_card"
     android:clickable="true"
     android:focusable="true"
-    android:foreground="?android:attr/selectableItemBackground"
+    android:foreground="@drawable/bg_card_ripple"
     android:orientation="vertical"
     android:padding="8dp">
 
@@ -32,17 +32,19 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/text_primary"
+            android:textColor="@color/glass_text_primary"
             android:textSize="13sp" />
 
         <ImageButton
             android:id="@+id/tab_close"
             android:layout_width="28dp"
             android:layout_height="28dp"
-            android:background="@drawable/bg_tray_ripple"
+            android:background="@drawable/bg_glass_button"
             android:contentDescription="@string/action_close_tab"
-            android:padding="5dp"
-            android:src="@drawable/ic_close" />
+            android:foreground="@drawable/bg_glass_ripple"
+            android:padding="6dp"
+            android:src="@drawable/ic_close"
+            android:tint="@color/glass_text_secondary" />
     </LinearLayout>
 
     <ImageView

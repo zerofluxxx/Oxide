@@ -4,18 +4,18 @@
     <color name="address_bar_bg">#FF2C2F37</color>
     <color name="text_primary">#FFF2F3F5</color>
     <color name="text_secondary">#FF9AA0A6</color>
-    <color name="accent">#FF5FD3C4</color>
+    <color name="accent">#FF39A78E</color>
     <color name="tab_selected_bg">#FF2C2F37</color>
-    <color name="private_bg">#FF241B38</color>
-    <color name="private_address_bar">#FF3A2E55</color>
-    <color name="private_badge_bg">#FF3D2F63</color>
-    <color name="private_accent">#FFC9B3FF</color>
+    <color name="private_bg">#FF0F2022</color>
+    <color name="private_address_bar">#FF163236</color>
+    <color name="private_badge_bg">#FF124044</color>
+    <color name="private_accent">#FF6DCDB7</color>
     <color name="ic_launcher_background">#FFF4F6F5</color>
 
-    <color name="tray_accent">#FF9B7BFF</color>
-    <color name="tray_ripple">#339B7BFF</color>
-    <color name="tab_card_bg">#FF24272E</color>
-    <color name="tab_card_active_bg">#FF2A2340</color>
+    <color name="tray_accent">#FF39A78E</color>
+    <color name="tray_ripple">#4439A78E</color>
+    <color name="tab_card_bg">#FF102A2B</color>
+    <color name="tab_card_active_bg">#FF1C2E2D</color>
     <color name="tab_thumbnail_bg">#FF15171B</color>
     <color name="menu_bg">#FF252830</color>
     <color name="menu_divider">#1FFFFFFF</color>
@@ -25,4 +25,39 @@
     <color name="switch_thumb_off">#FF9AA0A6</color>
     <color name="switch_thumb_on">#FF1B1D22</color>
     <color name="danger">#FFFF6B6B</color>
+
+    <!-- Shared glass theme -->
+    <color name="glass_teal_deep">#FF007474</color>
+    <color name="glass_teal">#FF39A78E</color>
+    <color name="glass_surface_start">#F50E3B3B</color>
+    <color name="glass_surface_mid">#F51C282B</color>
+    <color name="glass_surface_end">#F5121E2D</color>
+    <color name="glass_scrim">#990B1214</color>
+    <color name="glass_border">#4039A78E</color>
+    <color name="glass_divider">#2EFFFFFF</color>
+    <color name="glass_handle">#A6FFFFFF</color>
+    <color name="glass_text_primary">#FFF3F8F7</color>
+    <color name="glass_text_secondary">#C2D4D2</color>
+
+    <!-- Homepage glass surfaces -->
+    <color name="glass_home_top">#FF061716</color>
+    <color name="glass_home_bottom">#FF0D1420</color>
+    <color name="glass_home_private_top">#FF082223</color>
+    <color name="glass_home_private_bottom">#FF0B1824</color>
+    <color name="glass_pill_bg">#A81C282B</color>
+    <color name="glass_pill_private_bg">#A810383A</color>
+    <color name="glass_pill_active">#6639A78E</color>
+    <color name="glass_pill_private_active">#80007474</color>
+    <color name="glass_button_bg">#8F1C282B</color>
+    <color name="glass_button_private_bg">#8F0E383A</color>
+    <color name="glass_border_private">#6639A78E</color>
+    <color name="glass_ripple">#4439A78E</color>
+    <color name="glass_chip_bg">#A81C282B</color>
+    <color name="glass_chip_active_bg">#B339A78E</color>
+    <color name="glass_chip_active_border">#8039A78E</color>
+    <color name="glass_badge_bg">#661C282B</color>
+    <color name="glass_badge_border">#4D39A78E</color>
+    <color name="glass_switch_track_off">#FF707B85</color>
+    <color name="glass_switch_thumb_on">#FFF3F8F7</color>
+    <color name="glass_switch_thumb_off">#FFE4EAE9</color>
 </resources>

@@ -17,6 +17,8 @@ class OxideApplication : Application() {
 
     val settings: SettingsStore by lazy { SettingsStore(this) }
 
+    val sitePermissions: SitePermissionStore by lazy { SitePermissionStore(this) }
+
     /**
      * True once the main activity has restored (or deliberately dropped) the
      * saved tabs in this process. Lets an activity recreation such as a

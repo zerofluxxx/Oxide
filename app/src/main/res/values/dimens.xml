@@ -2,17 +2,19 @@
 <resources>
     <dimen name="toolbar_padding_h">4dp</dimen>
     <dimen name="toolbar_padding_v">6dp</dimen>
+    <dimen name="toolbar_edge">8dp</dimen>
+    <dimen name="toolbar_gap">4dp</dimen>
+    <dimen name="toolbar_touch_size">48dp</dimen>
     <dimen name="toolbar_button_size">44dp</dimen>
     <dimen name="address_bar_height">40dp</dimen>
     <dimen name="home_search_height">48dp</dimen>
     <dimen name="progress_height">2dp</dimen>
-    <dimen name="tab_count_size">40dp</dimen>
     <dimen name="panel_padding_h">12dp</dimen>
     <dimen name="panel_header_padding_bottom">4dp</dimen>
     <dimen name="panel_action_height">38dp</dimen>
     <dimen name="tab_row_min_height">56dp</dimen>
     <dimen name="tab_close_size">40dp</dimen>
-    <dimen name="tab_thumbnail_height">118dp</dimen>
+    <dimen name="tab_thumbnail_height">160dp</dimen>
     <dimen name="tab_fab_size">52dp</dimen>
     <dimen name="browser_menu_width">312dp</dimen>
     <dimen name="browser_menu_icon_size">44dp</dimen>
@@ -21,4 +23,19 @@
     <dimen name="browser_menu_icon_gap">14dp</dimen>
     <dimen name="find_bar_height">52dp</dimen>
     <dimen name="find_field_height">36dp</dimen>
+
+    <!-- Shared glass theme -->
+    <dimen name="glass_radius_card">20dp</dimen>
+    <dimen name="glass_radius_sheet">28dp</dimen>
+    <dimen name="glass_border_width">1dp</dimen>
+    <dimen name="glass_handle_width">40dp</dimen>
+    <dimen name="glass_handle_height">4dp</dimen>
+    <dimen name="glass_action_icon_size">24dp</dimen>
+    <dimen name="glass_action_label_size">12sp</dimen>
+    <dimen name="glass_row_icon_size">22dp</dimen>
+    <dimen name="glass_row_text_size">16sp</dimen>
+    <dimen name="glass_sheet_row_height">52dp</dimen>
+    <dimen name="glass_pill_radius">24dp</dimen>
+    <dimen name="glass_button_radius">14dp</dimen>
+    <dimen name="glass_badge_radius">14dp</dimen>
 </resources>

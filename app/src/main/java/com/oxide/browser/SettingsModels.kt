@@ -260,11 +260,136 @@ enum class TrackingProtection(val id: String, val labelRes: Int, val etpLevel: I
     }
 }
 
-enum class SitePermissionType(val id: String, val labelRes: Int) {
-    LOCATION("location", R.string.settings_site_permission_location),
-    CAMERA("camera", R.string.settings_site_permission_camera),
-    MICROPHONE("microphone", R.string.settings_site_permission_microphone),
-    NOTIFICATIONS("notifications", R.string.settings_site_permission_notifications),
+/**
+ * GeckoView PermissionDelegate content permission type values in
+ * GeckoView 162.0.20261218144139 (see ContentPermission.convertType). Types 3
+ * (XR) and 7 (tracking) are intentionally not exposed in Settings.
+ */
+object GeckoContentPermission {
+    const val GEOLOCATION = 0
+    const val DESKTOP_NOTIFICATION = 1
+    const val PERSISTENT_STORAGE = 2
+    const val AUTOPLAY_INAUDIBLE = 4
+    const val AUTOPLAY_AUDIBLE = 5
+    const val MEDIA_KEY_SYSTEM_ACCESS = 6
+    const val STORAGE_ACCESS = 8
+    const val LOCAL_DEVICE_ACCESS = 9
+    const val LOCAL_NETWORK_ACCESS = 10
+}
+
+enum class SitePermissionKind(
+    val id: String,
+    val labelRes: Int,
+    val iconRes: Int,
+    val androidPermission: String?,
+    val geckoPermissions: IntArray,
+) {
+    AUTOPLAY(
+        "autoplay",
+        R.string.settings_site_permission_autoplay,
+        R.drawable.ic_perm_autoplay,
+        null,
+        intArrayOf(
+            GeckoContentPermission.AUTOPLAY_INAUDIBLE,
+            GeckoContentPermission.AUTOPLAY_AUDIBLE,
+        ),
+    ),
+    CAMERA(
+        "camera",
+        R.string.settings_site_permission_camera,
+        R.drawable.ic_perm_camera,
+        "android.permission.CAMERA",
+        intArrayOf(),
+    ),
+    LOCATION(
+        "location",
+        R.string.settings_site_permission_location,
+        R.drawable.ic_perm_location,
+        "android.permission.ACCESS_FINE_LOCATION",
+        intArrayOf(GeckoContentPermission.GEOLOCATION),
+    ),
+    MICROPHONE(
+        "microphone",
+        R.string.settings_site_permission_microphone,
+        R.drawable.ic_perm_microphone,
+        "android.permission.RECORD_AUDIO",
+        intArrayOf(),
+    ),
+    NOTIFICATIONS(
+        "notifications",
+        R.string.settings_site_permission_notifications,
+        R.drawable.ic_perm_notifications,
+        "android.permission.POST_NOTIFICATIONS",
+        intArrayOf(GeckoContentPermission.DESKTOP_NOTIFICATION),
+    ),
+    PERSISTENT_STORAGE(
+        "persistent_storage",
+        R.string.settings_site_permission_persistent_storage,
+        R.drawable.ic_perm_storage,
+        null,
+        intArrayOf(GeckoContentPermission.PERSISTENT_STORAGE),
+    ),
+    CROSS_SITE_COOKIES(
+        "cross_site_cookies",
+        R.string.settings_site_permission_cross_site_cookies,
+        R.drawable.ic_perm_cookies,
+        null,
+        intArrayOf(GeckoContentPermission.STORAGE_ACCESS),
+    ),
+    DRM_CONTENT(
+        "drm_content",
+        R.string.settings_site_permission_drm,
+        R.drawable.ic_perm_drm,
+        null,
+        intArrayOf(GeckoContentPermission.MEDIA_KEY_SYSTEM_ACCESS),
+    ),
+    LOCAL_NETWORK(
+        "local_network",
+        R.string.settings_site_permission_local_network,
+        R.drawable.ic_perm_local_network,
+        "android.permission.ACCESS_LOCAL_NETWORK",
+        intArrayOf(
+            GeckoContentPermission.LOCAL_DEVICE_ACCESS,
+            GeckoContentPermission.LOCAL_NETWORK_ACCESS,
+        ),
+    ),
+    ;
+
+    val usesAndroidPermission: Boolean get() = androidPermission != null
+
+    companion object {
+        fun fromGeckoPermission(permission: Int): SitePermissionKind? =
+            entries.firstOrNull { permission in it.geckoPermissions }
+    }
+}
+
+enum class SiteDecision(val id: String) {
+    ALLOW("allow"),
+    DENY("deny"),
+    ;
+
+    companion object {
+        fun fromId(id: String?): SiteDecision? = entries.firstOrNull { it.id == id }
+    }
+}
+
+/** 0 = allow all, 1 = block audio only, 5 = block all (`media.autoplay.default`). */
+enum class AutoplayPolicy(val id: String, val labelRes: Int, val geckoPrefValue: Int) {
+    ALLOW_ALL("allow_all", R.string.settings_autoplay_allow_all, 0),
+    BLOCK_AUDIO_ONLY(
+        "block_audio_only",
+        R.string.settings_autoplay_block_audio_only,
+        1,
+    ),
+    BLOCK_ALL("block_all", R.string.settings_autoplay_block_all, 5),
+    ;
+
+    companion object {
+        val DEFAULT = BLOCK_AUDIO_ONLY
+
+        fun fromId(id: String?): AutoplayPolicy =
+            entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
 }
 
 enum class SitePermissionPolicy(val id: String, val labelRes: Int) {
@@ -273,7 +398,7 @@ enum class SitePermissionPolicy(val id: String, val labelRes: Int) {
     ;
 
     companion object {
-        val DEFAULT = BLOCK
+        val DEFAULT = ASK
 
         fun fromId(id: String?): SitePermissionPolicy =
             entries.firstOrNull { it.id == id } ?: DEFAULT

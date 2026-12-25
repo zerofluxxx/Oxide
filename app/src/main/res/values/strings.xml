@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Oxide</string>
+    <string name="home_brand">oxide</string>
     <string name="address_bar_hint">Search or enter URL</string>
     <string name="action_home">Home</string>
     <string name="action_back">Back</string>
@@ -83,6 +84,9 @@
     <string name="history_empty">No history yet</string>
     <string name="bookmarks_empty">No bookmarks yet</string>
     <string name="downloads_empty">No downloads yet</string>
+    <string name="download_filter_all">All</string>
+    <string name="download_filter_running">Running</string>
+    <string name="download_filter_completed">Completed</string>
     <string name="download">Download</string>
     <string name="download_confirm_title">Download file?</string>
     <string name="download_dangerous_message">This type of file can harm your device. Download %1$s anyway?</string>
@@ -168,13 +172,26 @@
     <string name="settings_tracking_off">Off</string>
     <string name="settings_tracking_standard">Standard</string>
     <string name="settings_tracking_strict">Strict</string>
-    <string name="settings_site_permissions_title">Site permissions</string>
+    <string name="settings_site_permissions_title">Site settings</string>
+    <string name="settings_permissions_title">Permissions</string>
+    <string name="settings_site_permission_autoplay">Autoplay</string>
+    <string name="settings_autoplay_allow_all">Allow all</string>
+    <string name="settings_autoplay_block_audio_only">Block audio only</string>
+    <string name="settings_autoplay_block_all">Block all</string>
     <string name="settings_site_permission_location">Location</string>
     <string name="settings_site_permission_camera">Camera</string>
     <string name="settings_site_permission_microphone">Microphone</string>
-    <string name="settings_site_permission_notifications">Notifications</string>
-    <string name="settings_site_permission_ask">Ask</string>
-    <string name="settings_site_permission_block">Block</string>
+    <string name="settings_site_permission_notifications">Notification</string>
+    <string name="settings_site_permission_persistent_storage">Persistent Storage</string>
+    <string name="settings_site_permission_cross_site_cookies">Cross-site cookies</string>
+    <string name="settings_site_permission_drm">DRM-controlled content</string>
+    <string name="settings_site_permission_local_network">Local network devices</string>
+    <string name="settings_site_permission_ask">Ask to allow</string>
+    <string name="settings_site_permission_block">Blocked</string>
+    <string name="settings_permissions_blocked_by_android">Blocked by Android</string>
+    <string name="settings_permissions_exceptions">Exceptions</string>
+    <string name="settings_permissions_exceptions_empty">No saved permissions</string>
+    <string name="settings_permissions_exceptions_count">%1$d saved</string>
     <string name="settings_auto_revoke_permissions">Revoke site permissions on tab close</string>
     <string name="settings_auto_revoke_permissions_summary">Clear permissions granted to a site when its tab closes</string>
     <string name="settings_site_permissions_mixed">Mixed</string>
@@ -229,6 +246,10 @@
     <string name="permission_dialog_microphone">microphone</string>
     <string name="permission_dialog_camera_and_microphone">camera and microphone</string>
     <string name="permission_dialog_notifications">notifications</string>
+    <string name="permission_dialog_persistent_storage">persistent storage</string>
+    <string name="permission_dialog_cross_site_cookies">cross-site cookies</string>
+    <string name="permission_dialog_drm_content">DRM-controlled content</string>
+    <string name="permission_dialog_local_network">local network devices</string>
     <string name="permission_dialog_message">%1$s wants to use %2$s.</string>
     <string name="permission_allow">Allow</string>
     <string name="permission_deny">Don\'t allow</string>

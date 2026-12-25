@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="GlassSheetAction">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:paddingStart">2dp</item>
+        <item name="android:paddingEnd">2dp</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <style name="GlassSheetActionIcon">
+        <item name="android:layout_width">@dimen/glass_action_icon_size</item>
+        <item name="android:layout_height">@dimen/glass_action_icon_size</item>
+        <item name="android:layout_gravity">center_horizontal</item>
+        <item name="android:contentDescription">@null</item>
+        <item name="android:tint">@color/glass_teal</item>
+    </style>
+
+    <style name="GlassSheetActionLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:textSize">@dimen/glass_action_label_size</item>
+        <item name="android:textColor">@color/glass_text_secondary</item>
+        <item name="android:gravity">center_horizontal</item>
+    </style>
+
+    <style name="GlassSheetRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/glass_sheet_row_height</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">10dp</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:foreground">?android:attr/selectableItemBackground</item>
+    </style>
+
+    <style name="GlassSheetRowIcon">
+        <item name="android:layout_width">@dimen/glass_row_icon_size</item>
+        <item name="android:layout_height">@dimen/glass_row_icon_size</item>
+        <item name="android:contentDescription">@null</item>
+        <item name="android:tint">@color/glass_teal</item>
+    </style>
+
+    <style name="GlassSheetRowLabel">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_marginStart">@dimen/browser_menu_icon_gap</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:textSize">@dimen/glass_row_text_size</item>
+        <item name="android:textColor">@color/glass_text_primary</item>
+    </style>
+</resources>

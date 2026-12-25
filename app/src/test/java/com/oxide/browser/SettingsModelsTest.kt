@@ -226,12 +226,60 @@ class SettingsModelsTest {
     }
 
     @Test
-    fun sitePermissionPoliciesDefaultToBlock() {
-        assertEquals(SitePermissionPolicy.BLOCK, SitePermissionPolicy.DEFAULT)
-        assertEquals(SitePermissionPolicy.BLOCK, SitePermissionPolicy.fromId(null))
+    fun sitePermissionPoliciesDefaultToAsk() {
+        assertEquals(SitePermissionPolicy.ASK, SitePermissionPolicy.DEFAULT)
+        assertEquals(SitePermissionPolicy.ASK, SitePermissionPolicy.fromId(null))
         assertEquals(SitePermissionPolicy.BLOCK, SitePermissionPolicy.fromId("block"))
-        assertEquals(SitePermissionType.LOCATION, SitePermissionType.entries.first())
-        assertEquals(4, SitePermissionType.entries.size)
+        assertEquals(SitePermissionKind.AUTOPLAY, SitePermissionKind.entries.first())
+        assertEquals(9, SitePermissionKind.entries.size)
+    }
+
+    @Test
+    fun autoplayPolicyDefaultsToBlockAudioOnly() {
+        assertEquals(AutoplayPolicy.BLOCK_AUDIO_ONLY, AutoplayPolicy.DEFAULT)
+        assertEquals(AutoplayPolicy.BLOCK_AUDIO_ONLY, AutoplayPolicy.fromId(null))
+        assertEquals(0, AutoplayPolicy.ALLOW_ALL.geckoPrefValue)
+        assertEquals(1, AutoplayPolicy.BLOCK_AUDIO_ONLY.geckoPrefValue)
+        assertEquals(5, AutoplayPolicy.BLOCK_ALL.geckoPrefValue)
+        assertEquals(AutoplayPolicy.BLOCK_ALL, AutoplayPolicy.fromId("block_all"))
+    }
+
+    @Test
+    fun geckoPermissionTypesMapToSitePermissionKinds() {
+        assertEquals(
+            SitePermissionKind.AUTOPLAY,
+            SitePermissionKind.fromGeckoPermission(4),
+        )
+        assertEquals(
+            SitePermissionKind.AUTOPLAY,
+            SitePermissionKind.fromGeckoPermission(5),
+        )
+        assertEquals(
+            SitePermissionKind.LOCATION,
+            SitePermissionKind.fromGeckoPermission(0),
+        )
+        assertEquals(
+            SitePermissionKind.NOTIFICATIONS,
+            SitePermissionKind.fromGeckoPermission(1),
+        )
+        assertEquals(
+            SitePermissionKind.PERSISTENT_STORAGE,
+            SitePermissionKind.fromGeckoPermission(2),
+        )
+        assertEquals(
+            SitePermissionKind.DRM_CONTENT,
+            SitePermissionKind.fromGeckoPermission(6),
+        )
+        assertEquals(
+            SitePermissionKind.CROSS_SITE_COOKIES,
+            SitePermissionKind.fromGeckoPermission(8),
+        )
+        assertEquals(
+            SitePermissionKind.LOCAL_NETWORK,
+            SitePermissionKind.fromGeckoPermission(10),
+        )
+        assertNull(SitePermissionKind.fromGeckoPermission(3))
+        assertNull(SitePermissionKind.fromGeckoPermission(7))
     }
 
     @Test

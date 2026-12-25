@@ -23,8 +23,10 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.Editable
+import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.Interpolator
@@ -34,6 +36,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -108,6 +111,7 @@ private enum class PanelState { HIDDEN, OPENING, SHOWN, CLOSING }
 class MainActivity : OxideActivity() {
 
     private lateinit var root: View
+    private lateinit var chrome: View
     private lateinit var toolbar: View
     private lateinit var content: View
     private lateinit var addressBar: EditText
@@ -117,6 +121,8 @@ class MainActivity : OxideActivity() {
     private lateinit var toolbarMenu: ImageButton
     private lateinit var toolbarSpacer: View
     private lateinit var homePage: View
+    private lateinit var homeBrand: View
+    private lateinit var homeSuggestions: LinearLayout
     private lateinit var homeSearchBox: View
     private lateinit var homeSearch: EditText
     private lateinit var homeSearchEngine: ImageButton
@@ -128,9 +134,8 @@ class MainActivity : OxideActivity() {
     private lateinit var segmentPrivate: View
     private lateinit var segmentNormal: View
     private lateinit var segmentPrivateIcon: ImageView
-    private lateinit var segmentNormalCount: TextView
-    private lateinit var segmentPrivateIndicator: View
-    private lateinit var segmentNormalIndicator: View
+    private lateinit var segmentNormalLabel: TextView
+    private lateinit var segmentPrivateLabel: TextView
     private lateinit var tabGrid: RecyclerView
     private lateinit var tabEmpty: TextView
     private lateinit var tabAdapter: TabAdapter
@@ -152,6 +157,8 @@ class MainActivity : OxideActivity() {
         get() = (application as OxideApplication).extensions
     private val downloadController: DownloadController
         get() = (application as OxideApplication).downloadController
+    private val sitePermissions: SitePermissionStore
+        get() = (application as OxideApplication).sitePermissions
     private lateinit var prefs: SharedPreferences
     private lateinit var settings: SettingsStore
     private var browserMenu: BrowserMenu? = null
@@ -241,6 +248,7 @@ class MainActivity : OxideActivity() {
         appliedTrackingProtection = settings.trackingProtection
 
         root = findViewById(R.id.root)
+        chrome = findViewById(R.id.chrome)
         toolbar = findViewById(R.id.toolbar)
         content = findViewById(R.id.content)
         addressBar = findViewById(R.id.address_bar)
@@ -250,6 +258,8 @@ class MainActivity : OxideActivity() {
         toolbarMenu = findViewById(R.id.toolbar_menu)
         toolbarSpacer = findViewById(R.id.toolbar_spacer)
         homePage = findViewById(R.id.home_page)
+        homeBrand = findViewById(R.id.home_brand)
+        homeSuggestions = findViewById(R.id.home_suggestions)
         homeSearchBox = findViewById(R.id.home_search_box)
         homeSearch = findViewById(R.id.home_search)
         homeSearchEngine = findViewById(R.id.home_search_engine)
@@ -261,9 +271,8 @@ class MainActivity : OxideActivity() {
         segmentPrivate = findViewById(R.id.segment_private)
         segmentNormal = findViewById(R.id.segment_normal)
         segmentPrivateIcon = findViewById(R.id.segment_private_icon)
-        segmentNormalCount = findViewById(R.id.segment_normal_count)
-        segmentPrivateIndicator = findViewById(R.id.segment_private_indicator)
-        segmentNormalIndicator = findViewById(R.id.segment_normal_indicator)
+        segmentNormalLabel = findViewById(R.id.segment_normal_label)
+        segmentPrivateLabel = findViewById(R.id.segment_private_label)
         tabGrid = findViewById(R.id.tab_grid)
         tabEmpty = findViewById(R.id.tab_empty)
         transitionLayer = findViewById(R.id.tab_transition)
@@ -281,9 +290,25 @@ class MainActivity : OxideActivity() {
         homeButton.setOnClickListener { goHome() }
         toolbarMenu.setOnClickListener { showBrowserMenu(it) }
         tabCountButton.setOnClickListener { toggleTabPanel() }
+        for (button in listOf(homeButton, toolbarMenu, tabCountButton, homeSearchEngine, homeSearchBox)) {
+            attachGlassPress(button)
+        }
+        val closeTabPanel = findViewById<View>(R.id.close_tab_panel)
+        val tabMenuButton = findViewById<View>(R.id.tab_menu)
+        val newTabButton = findViewById<View>(R.id.new_tab_button)
+        for (button in listOf(segmentNormal, segmentPrivate, closeTabPanel, tabMenuButton, newTabButton)) {
+            attachGlassPress(button)
+        }
 
         setupAddressInput(addressBar)
         setupAddressInput(homeSearch)
+        homeSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
+                updateHomeSuggestions(s.toString())
+            }
+            override fun afterTextChanged(s: Editable) = Unit
+        })
         addressSearchEngine.setOnClickListener {
             showSearchEngineMenu(addressBarBox, addressBar)
         }
@@ -300,11 +325,11 @@ class MainActivity : OxideActivity() {
         tabPanel.setOnClickListener { }
         transitionLayer.setOnClickListener { }
 
-        findViewById<View>(R.id.close_tab_panel).setOnClickListener { hideTabPanel() }
-        findViewById<View>(R.id.new_tab_button).setOnClickListener {
+        closeTabPanel.setOnClickListener { hideTabPanel() }
+        newTabButton.setOnClickListener {
             openNewTab(isPrivate = showingPrivate)
         }
-        findViewById<View>(R.id.tab_menu).setOnClickListener { showTabMenu(it) }
+        tabMenuButton.setOnClickListener { showTabMenu(it) }
         segmentPrivate.setOnClickListener { setSegment(privateSegment = true) }
         segmentNormal.setOnClickListener { setSegment(privateSegment = false) }
 
@@ -888,35 +913,52 @@ class MainActivity : OxideActivity() {
                 session: GeckoSession,
                 permission: GeckoSession.PermissionDelegate.ContentPermission,
             ): GeckoResult<Int> {
-                val type = when (permission.permission) {
-                    GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION ->
-                        SitePermissionType.LOCATION
-                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION ->
-                        SitePermissionType.NOTIFICATIONS
-                    else -> return GeckoResult.fromValue(
+                val kind = SitePermissionKind.fromGeckoPermission(permission.permission)
+                    ?: return GeckoResult.fromValue(
                         GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY,
+                    )
+                val privateMode = permission.privateMode || session.settings.usePrivateMode
+                val decision = contentDecision(
+                    permission.uri,
+                    kind,
+                    privateMode,
+                    permission.permission,
+                )
+                if (kind == SitePermissionKind.AUTOPLAY) {
+                    return GeckoResult.fromValue(
+                        if (decision == SiteDecision.ALLOW) {
+                            GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                        } else {
+                            GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                        },
                     )
                 }
-                if (settings.sitePermission(type) == SitePermissionPolicy.BLOCK) {
-                    return GeckoResult.fromValue(
+                when (decision) {
+                    SiteDecision.DENY -> return GeckoResult.fromValue(
                         GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY,
                     )
+                    SiteDecision.ALLOW -> {
+                        val result = GeckoResult<Int>()
+                        completeWithAndroidPermission(kind, result)
+                        return result
+                    }
+                    null -> Unit
                 }
 
                 val result = GeckoResult<Int>()
                 showPermissionPrompt(
                     origin = permission.uri,
-                    labelRes = type.labelRes,
+                    labelRes = SitePermissionAndroid.promptLabelRes(kind),
                     onAllow = {
-                        result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
-                        if (type == SitePermissionType.NOTIFICATIONS) {
-                            requestSystemPermissions(
-                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                            ) { }
+                        completeWithAndroidPermission(kind, result) {
+                            saveDecision(permission.uri, kind, SiteDecision.ALLOW, privateMode)
                         }
                     },
                     onDeny = {
-                        result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+                        saveDecision(permission.uri, kind, SiteDecision.DENY, privateMode)
+                        result.complete(
+                            GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY,
+                        )
                     },
                 )
                 return result
@@ -941,12 +983,18 @@ class MainActivity : OxideActivity() {
                     return
                 }
 
-                val cameraBlocked = camera != null &&
-                    settings.sitePermission(SitePermissionType.CAMERA) == SitePermissionPolicy.BLOCK
-                val microphoneBlocked = microphone != null &&
-                    settings.sitePermission(SitePermissionType.MICROPHONE) == SitePermissionPolicy.BLOCK
-                if (cameraBlocked || microphoneBlocked) {
+                val privateMode = session.settings.usePrivateMode
+                val kinds = buildList {
+                    if (camera != null) add(SitePermissionKind.CAMERA)
+                    if (microphone != null) add(SitePermissionKind.MICROPHONE)
+                }
+                val decisions = kinds.map { it to mediaDecision(uri, it, privateMode) }
+                if (decisions.any { it.second == SiteDecision.DENY }) {
                     callback.reject()
+                    return
+                }
+                if (decisions.all { it.second == SiteDecision.ALLOW }) {
+                    grantMedia(camera, microphone, callback)
                     return
                 }
 
@@ -961,25 +1009,16 @@ class MainActivity : OxideActivity() {
                     origin = uri,
                     labelRes = labelRes,
                     onAllow = {
-                        val androidPermissions = ArrayList<String>(2)
-                        if (camera != null) {
-                            androidPermissions.add(Manifest.permission.CAMERA)
-                        }
-                        if (microphone != null) {
-                            androidPermissions.add(Manifest.permission.RECORD_AUDIO)
-                        }
-                        requestSystemPermissions(androidPermissions.toTypedArray()) { granted ->
-                            try {
-                                if (granted) {
-                                    callback.grant(camera, microphone)
-                                } else {
-                                    callback.reject()
-                                }
-                            } catch (_: Exception) {
+                        grantMedia(camera, microphone, callback) {
+                            kinds.forEach {
+                                saveDecision(uri, it, SiteDecision.ALLOW, privateMode)
                             }
                         }
                     },
                     onDeny = {
+                        kinds.forEach {
+                            saveDecision(uri, it, SiteDecision.DENY, privateMode)
+                        }
                         try {
                             callback.reject()
                         } catch (_: Exception) {
@@ -1008,6 +1047,118 @@ class MainActivity : OxideActivity() {
                 }
             }
         })
+    }
+
+    private fun contentDecision(
+        uri: String,
+        kind: SitePermissionKind,
+        privateMode: Boolean,
+        geckoPermission: Int,
+    ): SiteDecision? {
+        storedDecision(uri, kind, privateMode)?.let { return it }
+        if (kind == SitePermissionKind.AUTOPLAY) {
+            val allowed = when (settings.autoplayPolicy) {
+                AutoplayPolicy.ALLOW_ALL -> true
+                AutoplayPolicy.BLOCK_AUDIO_ONLY ->
+                    geckoPermission == GeckoContentPermission.AUTOPLAY_INAUDIBLE
+                AutoplayPolicy.BLOCK_ALL -> false
+            }
+            return if (allowed) SiteDecision.ALLOW else SiteDecision.DENY
+        }
+        return if (settings.sitePermission(kind) == SitePermissionPolicy.BLOCK) {
+            SiteDecision.DENY
+        } else {
+            null
+        }
+    }
+
+    private fun mediaDecision(
+        uri: String,
+        kind: SitePermissionKind,
+        privateMode: Boolean,
+    ): SiteDecision? {
+        storedDecision(uri, kind, privateMode)?.let { return it }
+        return if (settings.sitePermission(kind) == SitePermissionPolicy.BLOCK) {
+            SiteDecision.DENY
+        } else {
+            null
+        }
+    }
+
+    private fun storedDecision(
+        uri: String,
+        kind: SitePermissionKind,
+        privateMode: Boolean,
+    ): SiteDecision? {
+        if (privateMode) {
+            return null
+        }
+        val origin = SitePermissionStore.normalizeOrigin(uri) ?: return null
+        return sitePermissions.decision(origin, kind)
+    }
+
+    private fun saveDecision(
+        uri: String,
+        kind: SitePermissionKind,
+        decision: SiteDecision,
+        privateMode: Boolean,
+    ) {
+        if (privateMode) {
+            return
+        }
+        val origin = SitePermissionStore.normalizeOrigin(uri) ?: return
+        sitePermissions.set(origin, kind, decision)
+    }
+
+    /** Requests an Android runtime permission only when the site actually needs it. */
+    private fun completeWithAndroidPermission(
+        kind: SitePermissionKind,
+        result: GeckoResult<Int>,
+        onGranted: () -> Unit = {},
+    ) {
+        val permission = kind.androidPermission
+        if (permission == null ||
+            !isApplicablePermission(permission) ||
+            isPermissionGranted(permission)
+        ) {
+            onGranted()
+            result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+            return
+        }
+        requestSystemPermissions(arrayOf(permission)) { granted ->
+            if (granted) {
+                onGranted()
+                result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+            } else {
+                result.complete(GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY)
+            }
+        }
+    }
+
+    private fun grantMedia(
+        camera: GeckoSession.PermissionDelegate.MediaSource?,
+        microphone: GeckoSession.PermissionDelegate.MediaSource?,
+        callback: GeckoSession.PermissionDelegate.MediaCallback,
+        onGranted: () -> Unit = {},
+    ) {
+        val androidPermissions = ArrayList<String>(2)
+        if (camera != null) {
+            androidPermissions.add(Manifest.permission.CAMERA)
+        }
+        if (microphone != null) {
+            androidPermissions.add(Manifest.permission.RECORD_AUDIO)
+        }
+        requestSystemPermissions(androidPermissions.toTypedArray()) { granted ->
+            try {
+                if (granted) {
+                    onGranted()
+                    callback.grant(camera, microphone)
+                } else {
+                    callback.reject()
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun showPermissionPrompt(
@@ -1132,8 +1283,7 @@ class MainActivity : OxideActivity() {
     }
 
     private fun isApplicablePermission(permission: String): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ||
-            permission != Manifest.permission.POST_NOTIFICATIONS
+        SitePermissionAndroid.isApplicable(this, permission)
 
     private fun isPermissionGranted(permission: String): Boolean =
         ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
@@ -1769,7 +1919,7 @@ class MainActivity : OxideActivity() {
     private fun refreshTabsUi() {
         tabCountButton.text = tabs.size.toString()
         tabCountButton.contentDescription = getString(R.string.tab_count_description, tabs.size)
-        segmentNormalCount.text = tabs.count { !it.isPrivate }.toString()
+        segmentNormalLabel.text = "${getString(R.string.segment_normal)} ${tabs.count { !it.isPrivate }}"
         updateSegmentUi()
         tabAdapter.submit()
         tabEmpty.visibility = if (tabAdapter.itemCount == 0) View.VISIBLE else View.GONE
@@ -1792,13 +1942,20 @@ class MainActivity : OxideActivity() {
     }
 
     private fun updateSegmentUi() {
-        val active = ContextCompat.getColor(this, R.color.tray_accent)
-        val inactive = ContextCompat.getColor(this, R.color.text_secondary)
-        segmentPrivateIndicator.visibility = if (showingPrivate) View.VISIBLE else View.INVISIBLE
-        segmentNormalIndicator.visibility = if (showingPrivate) View.INVISIBLE else View.VISIBLE
+        val active = ContextCompat.getColor(this, R.color.glass_text_primary)
+        val inactive = ContextCompat.getColor(this, R.color.glass_text_secondary)
+        tabPanel.setBackgroundResource(
+            if (showingPrivate) R.drawable.bg_home_glass_private else R.drawable.bg_home_glass,
+        )
+        segmentNormal.setBackgroundResource(
+            if (showingPrivate) android.R.color.transparent else R.drawable.bg_tab_pill_active,
+        )
+        segmentPrivate.setBackgroundResource(
+            if (showingPrivate) R.drawable.bg_tab_pill_private_active else android.R.color.transparent,
+        )
+        segmentNormalLabel.setTextColor(if (showingPrivate) inactive else active)
+        segmentPrivateLabel.setTextColor(if (showingPrivate) active else inactive)
         segmentPrivateIcon.imageTintList = ColorStateList.valueOf(if (showingPrivate) active else inactive)
-        segmentNormalCount.setTextColor(if (showingPrivate) inactive else active)
-        segmentNormalCount.backgroundTintList = ColorStateList.valueOf(if (showingPrivate) inactive else active)
     }
 
     // --- Thumbnails -------------------------------------------------------
@@ -1895,11 +2052,21 @@ class MainActivity : OxideActivity() {
 
         val private = tab?.isPrivate == true
         privateBanner.visibility = if (private) View.VISIBLE else View.GONE
-        val fieldColor = ColorStateList.valueOf(
-            ContextCompat.getColor(this, if (private) R.color.private_address_bar else R.color.address_bar_bg),
+        val homeBg = if (private) R.drawable.bg_home_glass_private else R.drawable.bg_home_glass
+        root.setBackgroundResource(if (home) homeBg else R.color.chrome_bg)
+        homePage.setBackgroundResource(homeBg)
+        homeSearchBox.setBackgroundResource(
+            if (private) R.drawable.bg_home_search_private else R.drawable.bg_home_search,
         )
-        addressBarBox.backgroundTintList = fieldColor
-        homeSearchBox.backgroundTintList = fieldColor
+        val buttonBg = if (private) R.drawable.bg_glass_button_private else R.drawable.bg_glass_button
+        val touchBg = if (private) R.drawable.bg_glass_touch_private else R.drawable.bg_glass_touch
+        addressBarBox.setBackgroundResource(buttonBg)
+        homeButton.setBackgroundResource(touchBg)
+        toolbarMenu.setBackgroundResource(touchBg)
+        tabCountButton.setBackgroundResource(touchBg)
+        if (!home || private) {
+            hideHomeSuggestions()
+        }
         if (!addressBar.hasFocus()) {
             addressBar.setText(if (tab == null || tab.isHome) "" else tab.url)
         }
@@ -1911,6 +2078,74 @@ class MainActivity : OxideActivity() {
         }
         refreshBrowserMenuState()
     }
+
+    private fun attachGlassPress(view: View) {
+        view.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> scaleGlass(v, GLASS_PRESSED_SCALE)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> scaleGlass(v, 1f)
+            }
+            false
+        }
+    }
+
+    private fun scaleGlass(view: View, value: Float) {
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            return
+        }
+        view.animate().scaleX(value).scaleY(value).setDuration(GLASS_PRESS_DURATION_MS).start()
+    }
+
+    private fun updateHomeSuggestions(raw: String) {
+        val query = raw.trim()
+        if (query.isEmpty() || currentTab?.isPrivate == true || !homePage.isShown) {
+            hideHomeSuggestions()
+            return
+        }
+        val matches = (bookmarks.all().map { it.url to it.title } +
+            history.all().map { it.url to it.title })
+            .distinctBy { it.first }
+            .filter { (url, title) ->
+                url.contains(query, ignoreCase = true) || title.contains(query, ignoreCase = true)
+            }
+            .take(GLASS_MAX_SUGGESTIONS)
+        if (matches.isEmpty()) {
+            hideHomeSuggestions()
+            return
+        }
+        homeSuggestions.removeAllViews()
+        for ((url, title) in matches) {
+            val row = TextView(this).apply {
+                text = title.ifEmpty { url }
+                textSize = 14f
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.glass_text_primary))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                setBackgroundResource(R.drawable.bg_glass_ripple)
+                setOnClickListener { navigate(url) }
+            }
+            attachGlassPress(row)
+            homeSuggestions.addView(
+                row,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+        }
+        homeSuggestions.visibility = View.VISIBLE
+        homeBrand.visibility = View.GONE
+    }
+
+    private fun hideHomeSuggestions() {
+        homeSuggestions.removeAllViews()
+        homeSuggestions.visibility = View.GONE
+        homeBrand.visibility = View.VISIBLE
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     private inner class TabAdapter : RecyclerView.Adapter<TabViewHolder>() {
         private val items = ArrayList<BrowserTab>()
@@ -1974,7 +2209,11 @@ class MainActivity : OxideActivity() {
             }
             title.text = displayTitle
             itemView.setBackgroundResource(
-                if (tab === currentTab) R.drawable.bg_tab_card_active else R.drawable.bg_tab_card,
+                when {
+                    tab === currentTab -> R.drawable.bg_tab_card_active
+                    tab.isPrivate -> R.drawable.bg_tab_card
+                    else -> R.drawable.bg_glass_card
+                },
             )
             val thumb = tab.thumbnail
             if (thumb != null) {
@@ -2093,6 +2332,8 @@ class MainActivity : OxideActivity() {
         input.setOnFocusChangeListener { _, hasFocus ->
             if (hasFocus) {
                 input.selectAll()
+            } else if (input === homeSearch) {
+                hideHomeSuggestions()
             }
         }
         input.setOnEditorActionListener { _, actionId, event ->
@@ -2113,6 +2354,7 @@ class MainActivity : OxideActivity() {
         val uri = UrlUtils.toUri(rawInput, currentSearchEngine())
         addressBar.clearFocus()
         homeSearch.clearFocus()
+        hideHomeSuggestions()
         hideKeyboard()
         if (uri.isNotEmpty()) {
             loadUri(tab, uri)
@@ -2124,6 +2366,7 @@ class MainActivity : OxideActivity() {
             return
         }
         val host = Uri.parse(tab.url).host ?: return
+        SitePermissionStore.normalizeOrigin(tab.url)?.let(sitePermissions::removeOrigin)
         try {
             runtime.storageController.clearDataFromHost(
                 host,
@@ -2648,7 +2891,7 @@ class MainActivity : OxideActivity() {
      * Older devices still get the classic "fit system windows" layout.
      */
     private fun applyEdgeToEdgeInsets() {
-        val horizontal = resources.getDimensionPixelSize(R.dimen.toolbar_padding_h)
+        val horizontal = resources.getDimensionPixelSize(R.dimen.toolbar_edge)
         val vertical = resources.getDimensionPixelSize(R.dimen.toolbar_padding_v)
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
@@ -2657,15 +2900,21 @@ class MainActivity : OxideActivity() {
             )
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
 
+            val bottomInset = maxOf(bars.bottom, ime.bottom)
             toolbar.updatePadding(
                 left = horizontal + bars.left,
                 top = vertical + bars.top,
                 right = horizontal + bars.right,
                 bottom = vertical,
             )
+            chrome.updatePadding(bottom = bottomInset)
             content.updatePadding(left = bars.left, right = bars.right)
-            tabPanel.updatePadding(left = bars.left, top = bars.top, right = bars.right)
-            root.updatePadding(bottom = maxOf(bars.bottom, ime.bottom))
+            tabPanel.updatePadding(
+                left = bars.left,
+                top = bars.top,
+                right = bars.right,
+                bottom = bottomInset,
+            )
             insets
         }
     }
@@ -2679,5 +2928,8 @@ class MainActivity : OxideActivity() {
         const val TAB_TRANSITION_MS = 220L
         const val REVEAL_FADE_MS = 200L
         const val REVEAL_TIMEOUT_MS = 1400L
+        const val GLASS_PRESSED_SCALE = 0.96f
+        const val GLASS_PRESS_DURATION_MS = 150L
+        const val GLASS_MAX_SUGGESTIONS = 5
     }
 }

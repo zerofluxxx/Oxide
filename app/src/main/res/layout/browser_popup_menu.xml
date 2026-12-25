@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.oxide.browser.GlassSheetScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_browser_menu"
-    android:elevation="14dp"
+    android:background="@drawable/bg_glass_sheet"
+    android:clipToOutline="true"
+    android:elevation="8dp"
     android:overScrollMode="never"
     android:scrollbars="none">
 
@@ -11,293 +12,208 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp">
+        android:paddingBottom="16dp">
+
+        <View
+            android:id="@+id/menu_drag_handle"
+            android:layout_width="@dimen/glass_handle_width"
+            android:layout_height="@dimen/glass_handle_height"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginTop="10dp"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/bg_glass_handle" />
 
         <LinearLayout
+            android:id="@+id/menu_action_row"
             android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_icon_row_height"
+            android:layout_height="wrap_content"
             android:gravity="center"
             android:orientation="horizontal"
             android:paddingStart="8dp"
             android:paddingEnd="8dp">
 
-            <ImageButton
+            <LinearLayout
                 android:id="@+id/menu_back"
-                android:layout_width="0dp"
-                android:layout_height="@dimen/browser_menu_icon_size"
-                android:layout_weight="1"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/action_back"
-                android:padding="10dp"
-                android:src="@drawable/ic_arrow_back" />
+                style="@style/GlassSheetAction"
+                android:contentDescription="@string/action_back">
 
-            <ImageButton
+                <ImageView
+                    style="@style/GlassSheetActionIcon"
+                    android:src="@drawable/ic_arrow_back" />
+
+                <TextView
+                    style="@style/GlassSheetActionLabel"
+                    android:text="@string/action_back" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/menu_forward"
-                android:layout_width="0dp"
-                android:layout_height="@dimen/browser_menu_icon_size"
-                android:layout_weight="1"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/action_forward"
-                android:padding="10dp"
-                android:src="@drawable/ic_arrow_forward" />
+                style="@style/GlassSheetAction"
+                android:contentDescription="@string/action_forward">
 
-            <ImageButton
-                android:id="@+id/menu_bookmark"
-                android:layout_width="0dp"
-                android:layout_height="@dimen/browser_menu_icon_size"
-                android:layout_weight="1"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/action_bookmark"
-                android:padding="10dp"
-                android:src="@drawable/ic_star" />
+                <ImageView
+                    style="@style/GlassSheetActionIcon"
+                    android:src="@drawable/ic_arrow_forward" />
 
-            <ImageButton
+                <TextView
+                    style="@style/GlassSheetActionLabel"
+                    android:text="@string/action_forward" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/menu_share_action"
+                style="@style/GlassSheetAction"
+                android:contentDescription="@string/share">
+
+                <ImageView
+                    style="@style/GlassSheetActionIcon"
+                    android:src="@drawable/ic_share" />
+
+                <TextView
+                    style="@style/GlassSheetActionLabel"
+                    android:text="@string/share" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/menu_reload"
-                android:layout_width="0dp"
-                android:layout_height="@dimen/browser_menu_icon_size"
-                android:layout_weight="1"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/action_reload"
-                android:padding="10dp"
-                android:src="@drawable/ic_refresh" />
+                style="@style/GlassSheetAction"
+                android:contentDescription="@string/action_reload">
+
+                <ImageView
+                    android:id="@+id/menu_reload_icon"
+                    style="@style/GlassSheetActionIcon"
+                    android:src="@drawable/ic_refresh" />
+
+                <TextView
+                    style="@style/GlassSheetActionLabel"
+                    android:text="@string/action_reload" />
+            </LinearLayout>
         </LinearLayout>
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
-            android:background="@color/menu_divider" />
+            android:layout_marginStart="20dp"
+            android:layout_marginEnd="20dp"
+            android:layout_marginBottom="4dp"
+            android:background="@color/glass_divider" />
 
         <LinearLayout
             android:id="@+id/menu_new_tab"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_row_height"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            style="@style/GlassSheetRow">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
+                style="@style/GlassSheetRowIcon"
                 android:src="@drawable/ic_add" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/browser_menu_icon_gap"
-                android:text="@string/new_tab"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                style="@style/GlassSheetRowLabel"
+                android:text="@string/new_tab" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/menu_new_private_tab"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_row_height"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            style="@style/GlassSheetRow">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
+                style="@style/GlassSheetRowIcon"
                 android:src="@drawable/ic_mask" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/browser_menu_icon_gap"
-                android:text="@string/new_private_tab"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                style="@style/GlassSheetRowLabel"
+                android:text="@string/new_private_tab" />
         </LinearLayout>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
-            android:background="@color/menu_divider" />
+        <LinearLayout
+            android:id="@+id/menu_bookmark_toggle"
+            style="@style/GlassSheetRow">
+
+            <ImageView
+                android:id="@+id/menu_bookmark_icon"
+                style="@style/GlassSheetRowIcon"
+                android:src="@drawable/ic_star" />
+
+            <TextView
+                style="@style/GlassSheetRowLabel"
+                android:text="@string/action_bookmark" />
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/menu_history"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_row_height"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            style="@style/GlassSheetRow">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
+                style="@style/GlassSheetRowIcon"
                 android:src="@drawable/ic_history" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/browser_menu_icon_gap"
-                android:text="@string/history"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                style="@style/GlassSheetRowLabel"
+                android:text="@string/history" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/menu_bookmarks"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_row_height"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            style="@style/GlassSheetRow">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
+                style="@style/GlassSheetRowIcon"
                 android:src="@drawable/ic_star" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/browser_menu_icon_gap"
-                android:text="@string/bookmarks"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                style="@style/GlassSheetRowLabel"
+                android:text="@string/bookmarks" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/menu_downloads"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_row_height"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            style="@style/GlassSheetRow">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
+                style="@style/GlassSheetRowIcon"
                 android:src="@drawable/ic_download" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/browser_menu_icon_gap"
-                android:text="@string/downloads"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                style="@style/GlassSheetRowLabel"
+                android:text="@string/downloads" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/menu_extensions"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_row_height"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            style="@style/GlassSheetRow">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
+                style="@style/GlassSheetRowIcon"
                 android:src="@drawable/ic_extension" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/browser_menu_icon_gap"
-                android:text="@string/extensions_title"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                style="@style/GlassSheetRowLabel"
+                android:text="@string/extensions_title" />
         </LinearLayout>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
-            android:background="@color/menu_divider" />
 
         <LinearLayout
             android:id="@+id/menu_find"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_row_height"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            style="@style/GlassSheetRow">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
+                style="@style/GlassSheetRowIcon"
                 android:src="@drawable/ic_search" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/browser_menu_icon_gap"
-                android:text="@string/find_in_page"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                style="@style/GlassSheetRowLabel"
+                android:text="@string/find_in_page" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/menu_desktop"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_row_height"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            style="@style/GlassSheetRow">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
+                style="@style/GlassSheetRowIcon"
                 android:src="@drawable/ic_desktop" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/browser_menu_icon_gap"
-                android:text="@string/desktop_site"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                style="@style/GlassSheetRowLabel"
+                android:text="@string/desktop_site" />
 
             <Space
                 android:layout_width="0dp"
@@ -315,90 +231,28 @@
 
         <LinearLayout
             android:id="@+id/menu_copy_link"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_row_height"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            style="@style/GlassSheetRow">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
+                style="@style/GlassSheetRowIcon"
                 android:src="@drawable/ic_copy" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/browser_menu_icon_gap"
-                android:text="@string/copy_link"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                style="@style/GlassSheetRowLabel"
+                android:text="@string/copy_link" />
         </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/menu_share"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_row_height"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
-
-            <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_share" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/browser_menu_icon_gap"
-                android:text="@string/share"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
-        </LinearLayout>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginStart="8dp"
-            android:layout_marginEnd="8dp"
-            android:background="@color/menu_divider" />
 
         <LinearLayout
             android:id="@+id/menu_settings"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/browser_menu_row_height"
-            android:clickable="true"
-            android:focusable="true"
-            android:foreground="?android:attr/selectableItemBackground"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp">
+            style="@style/GlassSheetRow">
 
             <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:contentDescription="@null"
+                style="@style/GlassSheetRowIcon"
                 android:src="@drawable/ic_settings" />
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="@dimen/browser_menu_icon_gap"
-                android:text="@string/settings"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
+                style="@style/GlassSheetRowLabel"
+                android:text="@string/settings" />
         </LinearLayout>
     </LinearLayout>
-</ScrollView>
+</com.oxide.browser.GlassSheetScrollView>

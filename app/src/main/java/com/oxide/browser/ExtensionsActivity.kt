@@ -33,9 +33,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.Image
@@ -101,14 +98,8 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         scroll = findViewById(R.id.extensions_scroll)
         content = findViewById(R.id.extensions_content)
         loading = findViewById(R.id.extensions_loading)
-
-        findViewById<View>(R.id.extensions_back).setOnClickListener {
-            handleBack()
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-            applyEdgeToEdgeInsets()
-        }
+        GlassUi.setupWindow(this, root)
+        GlassUi.bindHeader(findViewById(R.id.extensions_header), getString(R.string.extensions_title), ::handleBack)
 
         applyOpenTransition()
         onBackPressedDispatcher.addCallback(this, backCallback)
@@ -153,7 +144,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         }
         val scrollY = scroll.scrollY
         content.removeAllViews()
-        findViewById<TextView>(R.id.extensions_title).setText(
+        findViewById<TextView>(R.id.glass_header_title).setText(
             if (storeMode) R.string.extensions_store_title else R.string.extensions_title,
         )
         if (storeMode) {
@@ -205,21 +196,17 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
     private fun buildStoreEntryCard(): View {
         val card = card()
         val row = baseRow(clickable = true)
+        val title = getString(R.string.extensions_store_browse)
+        row.addView(GlassUi.badge(this, letter = title.first().uppercaseChar().toString()))
         row.addView(
-            textColumn(
-                R.string.extensions_store_browse,
+            GlassUi.textColumn(
+                this,
+                title,
                 getString(R.string.extensions_store_summary),
-                color(R.color.text_secondary),
+                color(R.color.glass_text_secondary),
             ),
         )
-        val chevron = ImageView(this)
-        chevron.setImageResource(R.drawable.ic_chevron_right)
-        chevron.imageTintList = ColorStateList.valueOf(color(R.color.text_secondary))
-        chevron.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        chevron.layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
-            marginStart = dp(8)
-        }
-        row.addView(chevron)
+        row.addView(GlassUi.chevron(this))
         row.setOnClickListener { openStore() }
         card.addView(row)
         return card
@@ -285,7 +272,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
     private fun renderStore() {
         content.addView(buildStoreSearchRow())
         if (storeLoading) {
-            content.addView(storeMessage(R.string.extensions_store_loading, color(R.color.text_secondary)))
+            content.addView(storeMessage(R.string.extensions_store_loading, color(R.color.glass_text_secondary)))
             return
         }
         if (storeError) {
@@ -302,7 +289,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             return
         }
         if (storeAddons.isEmpty()) {
-            content.addView(storeMessage(R.string.extensions_store_empty, color(R.color.text_secondary)))
+            content.addView(storeMessage(R.string.extensions_store_empty, color(R.color.glass_text_secondary)))
             return
         }
         for (addon in storeAddons) {
@@ -326,8 +313,8 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         val input = EditText(this)
         input.hint = getString(R.string.extensions_store_search_hint)
         input.setText(storeQuery)
-        input.setTextColor(color(R.color.text_primary))
-        input.setHintTextColor(color(R.color.text_secondary))
+        input.setTextColor(color(R.color.glass_text_primary))
+        input.setHintTextColor(color(R.color.glass_text_secondary))
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         input.background = null
         input.setSingleLine(true)
@@ -350,7 +337,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
 
         val search = ImageView(this)
         search.setImageResource(R.drawable.ic_search)
-        search.imageTintList = ColorStateList.valueOf(color(R.color.accent))
+        search.imageTintList = ColorStateList.valueOf(color(R.color.glass_teal))
         search.scaleType = ImageView.ScaleType.CENTER_INSIDE
         search.setPadding(dp(10), dp(10), dp(10), dp(10))
         search.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
@@ -387,11 +374,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         top.gravity = Gravity.CENTER_VERTICAL
         top.setPadding(dp(16), dp(12), dp(16), dp(12))
 
-        val icon = ImageView(this)
-        icon.setImageResource(R.drawable.ic_extension)
-        icon.imageTintList = ColorStateList.valueOf(color(R.color.text_secondary))
-        icon.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        icon.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        val icon = GlassUi.iconBadge(this, R.drawable.ic_extension)
         loadStoreIcon(addon.iconUrl, icon)
         top.addView(icon)
 
@@ -401,15 +384,13 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             0,
             LinearLayout.LayoutParams.WRAP_CONTENT,
             1f,
-        ).apply {
-            marginStart = dp(14)
-        }
+        )
 
         val name = TextView(this)
         name.text = addon.name
         name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         name.typeface = android.graphics.Typeface.DEFAULT_BOLD
-        name.setTextColor(color(R.color.text_primary))
+        name.setTextColor(color(R.color.glass_text_primary))
         name.maxLines = 2
         name.ellipsize = TextUtils.TruncateAt.END
         column.addView(name)
@@ -418,7 +399,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             val version = TextView(this)
             version.text = getString(R.string.extensions_version, addon.version)
             version.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            version.setTextColor(color(R.color.text_secondary))
+            version.setTextColor(color(R.color.glass_text_secondary))
             version.setPadding(0, dp(2), 0, 0)
             column.addView(version)
         }
@@ -427,7 +408,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             val summary = TextView(this)
             summary.text = addon.summary
             summary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            summary.setTextColor(color(R.color.text_secondary))
+            summary.setTextColor(color(R.color.glass_text_secondary))
             summary.maxLines = 3
             summary.ellipsize = TextUtils.TruncateAt.END
             summary.setPadding(0, dp(4), 0, 0)
@@ -478,7 +459,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             val version = TextView(this)
             version.text = getString(R.string.extensions_version, addon.version)
             version.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            version.setTextColor(color(R.color.text_secondary))
+            version.setTextColor(color(R.color.glass_text_secondary))
             version.setPadding(0, 0, 0, dp(12))
             column.addView(version)
         }
@@ -529,13 +510,13 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         heading.typeface = android.graphics.Typeface.DEFAULT_BOLD
         heading.letterSpacing = 0.06f
-        heading.setTextColor(color(R.color.text_secondary))
+        heading.setTextColor(color(R.color.glass_text_secondary))
         column.addView(heading)
 
         val body = TextView(this)
         body.text = value
         body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        body.setTextColor(color(R.color.text_primary))
+        body.setTextColor(color(R.color.glass_text_primary))
         body.setLineSpacing(0f, 1.15f)
         body.setPadding(0, dp(4), 0, dp(14))
         column.addView(body)
@@ -667,11 +648,8 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         top.gravity = Gravity.CENTER_VERTICAL
         top.setPadding(dp(16), dp(12), dp(16), dp(12))
 
-        val icon = ImageView(this)
-        icon.setImageResource(R.drawable.ic_extension)
-        icon.imageTintList = ColorStateList.valueOf(color(R.color.text_secondary))
-        icon.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        icon.layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        val name = meta.name ?: extension.id
+        val icon = GlassUi.iconBadge(this, R.drawable.ic_extension)
         loadIcon(meta.icon, icon)
         top.addView(icon)
 
@@ -681,24 +659,22 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             0,
             LinearLayout.LayoutParams.WRAP_CONTENT,
             1f,
-        ).apply {
-            marginStart = dp(14)
-        }
+        )
 
-        val name = TextView(this)
-        name.text = meta.name ?: extension.id
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        name.typeface = android.graphics.Typeface.DEFAULT_BOLD
-        name.setTextColor(color(R.color.text_primary))
-        name.maxLines = 2
-        name.ellipsize = TextUtils.TruncateAt.END
-        column.addView(name)
+        val nameView = TextView(this)
+        nameView.text = name
+        nameView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        nameView.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        nameView.setTextColor(color(R.color.glass_text_primary))
+        nameView.maxLines = 2
+        nameView.ellipsize = TextUtils.TruncateAt.END
+        column.addView(nameView)
 
         if (!meta.version.isNullOrEmpty()) {
             val version = TextView(this)
             version.text = getString(R.string.extensions_version, meta.version)
             version.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            version.setTextColor(color(R.color.text_secondary))
+            version.setTextColor(color(R.color.glass_text_secondary))
             version.setPadding(0, dp(2), 0, 0)
             column.addView(version)
         }
@@ -707,7 +683,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             val description = TextView(this)
             description.text = meta.description
             description.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            description.setTextColor(color(R.color.text_secondary))
+            description.setTextColor(color(R.color.glass_text_secondary))
             description.maxLines = 3
             description.ellipsize = TextUtils.TruncateAt.END
             description.setPadding(0, dp(4), 0, 0)
@@ -783,7 +759,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             textColumn(
                 R.string.extensions_private_tabs,
                 getString(R.string.extensions_private_tabs_summary),
-                color(R.color.text_secondary),
+                color(R.color.glass_text_secondary),
             ),
         )
         val privateSwitch = styledSwitch(meta.allowedInPrivateBrowsing)
@@ -934,7 +910,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             name,
         )
         intro.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        intro.setTextColor(color(R.color.text_primary))
+        intro.setTextColor(color(R.color.glass_text_primary))
         column.addView(intro)
 
         val labels = ExtensionPermissions.labels(permissions, origins)
@@ -954,7 +930,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
                 dataLabels.joinToString(", ") { permissionText(it) },
             )
             data.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            data.setTextColor(color(R.color.text_secondary))
+            data.setTextColor(color(R.color.glass_text_secondary))
             data.setPadding(0, dp(10), 0, 0)
             column.addView(data)
         }
@@ -966,7 +942,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
             val check = CheckBox(this)
             check.setText(R.string.extension_prompt_technical_data)
             check.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            check.setTextColor(color(R.color.text_primary))
+            check.setTextColor(color(R.color.glass_text_primary))
             check.isChecked = false
             check.setPadding(0, dp(10), 0, 0)
             column.addView(check)
@@ -987,7 +963,7 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
         val line = TextView(this)
         line.text = "• $text"
         line.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        line.setTextColor(color(R.color.text_primary))
+        line.setTextColor(color(R.color.glass_text_primary))
         line.setPadding(0, dp(6), 0, 0)
         return line
     }
@@ -1116,146 +1092,34 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
 
     // --- Layout helpers ---------------------------------------------------
 
-    private fun card(): LinearLayout {
-        val card = LinearLayout(this)
-        card.orientation = LinearLayout.VERTICAL
-        card.background = ContextCompat.getDrawable(this, R.drawable.bg_settings_card)
-        card.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            setMargins(dp(16), 0, dp(16), dp(8))
-        }
-        return card
-    }
+    private fun card(): LinearLayout = GlassUi.card(this)
 
-    private fun sectionHeader(titleRes: Int): TextView {
-        val header = TextView(this)
-        header.text = getString(titleRes).uppercase()
-        header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        header.typeface = android.graphics.Typeface.DEFAULT_BOLD
-        header.letterSpacing = 0.08f
-        header.setTextColor(color(R.color.text_secondary))
-        val first = content.childCount == 0
-        header.setPadding(dp(32), if (first) dp(14) else dp(24), dp(16), dp(8))
-        return header
-    }
+    private fun sectionHeader(titleRes: Int): TextView =
+        GlassUi.sectionHeader(this, getString(titleRes))
 
-    private fun divider(): View {
-        val divider = View(this)
-        divider.setBackgroundColor(color(R.color.settings_divider))
-        divider.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            dp(1),
-        ).apply {
-            marginStart = dp(16)
-        }
-        return divider
-    }
+    private fun divider(): View = GlassUi.divider(this)
 
-    private fun baseRow(clickable: Boolean): LinearLayout {
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.minimumHeight = dp(56)
-        row.setPadding(dp(16), dp(10), dp(16), dp(10))
-        row.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        )
-        if (clickable) {
-            row.isClickable = true
-            row.isFocusable = true
-            val value = TypedValue()
-            theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true)
-            if (value.resourceId != 0) {
-                row.setBackgroundResource(value.resourceId)
-            }
-        }
-        return row
-    }
+    private fun baseRow(clickable: Boolean): LinearLayout = GlassUi.row(this, clickable)
 
     private fun textColumn(
         titleRes: Int,
         subtitle: CharSequence?,
         subtitleColor: Int,
-    ): LinearLayout {
-        val column = LinearLayout(this)
-        column.orientation = LinearLayout.VERTICAL
-        column.layoutParams = LinearLayout.LayoutParams(
-            0,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            1f,
-        )
+    ): LinearLayout = GlassUi.textColumn(this, getString(titleRes), subtitle, subtitleColor)
 
-        val title = TextView(this)
-        title.setText(titleRes)
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        title.setTextColor(color(R.color.text_primary))
-        title.maxLines = 1
-        title.ellipsize = TextUtils.TruncateAt.END
-        column.addView(title)
+    private fun textColumn(
+        title: CharSequence,
+        subtitle: CharSequence?,
+        subtitleColor: Int,
+    ): LinearLayout = GlassUi.textColumn(this, title, subtitle, subtitleColor)
 
-        if (!subtitle.isNullOrEmpty()) {
-            val summary = TextView(this)
-            summary.text = subtitle
-            summary.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            summary.setTextColor(subtitleColor)
-            summary.maxLines = 2
-            summary.setPadding(0, dp(2), 0, 0)
-            column.addView(summary)
-        }
-        return column
-    }
-
-    private fun styledSwitch(checked: Boolean): Switch {
-        val toggle = Switch(this)
-        toggle.showText = false
-        toggle.isChecked = checked
-        toggle.trackTintList = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(color(R.color.accent), color(R.color.switch_track_off)),
-        )
-        toggle.thumbTintList = ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(color(R.color.switch_thumb_on), color(R.color.switch_thumb_off)),
-        )
-        toggle.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply {
-            marginStart = dp(12)
-        }
-        return toggle
-    }
+    private fun styledSwitch(checked: Boolean): Switch = GlassUi.toggle(this, checked)
 
     private fun actionButton(
         titleRes: Int,
         destructive: Boolean,
         onClick: () -> Unit,
-    ): TextView {
-        val button = TextView(this)
-        button.setText(titleRes)
-        button.gravity = Gravity.CENTER
-        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        button.typeface = android.graphics.Typeface.DEFAULT_BOLD
-        button.setTextColor(color(if (destructive) R.color.danger else R.color.accent))
-        button.setPadding(dp(8), dp(12), dp(8), dp(12))
-        button.isClickable = true
-        button.isFocusable = true
-        button.layoutParams = LinearLayout.LayoutParams(
-            0,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            1f,
-        )
-        val value = TypedValue()
-        theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, value, true)
-        if (value.resourceId != 0) {
-            button.setBackgroundResource(value.resourceId)
-        }
-        button.setOnClickListener { onClick() }
-        return button
-    }
+    ): TextView = GlassUi.actionButton(this, getString(titleRes), destructive, onClick)
 
     // --- Page transitions -------------------------------------------------
 
@@ -1307,21 +1171,6 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
                 ) > 0f
         } catch (_: SecurityException) {
             true
-        }
-    }
-
-    private fun applyEdgeToEdgeInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
-            val bars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
-            )
-            view.updatePadding(
-                left = bars.left,
-                top = bars.top,
-                right = bars.right,
-                bottom = bars.bottom,
-            )
-            insets
         }
     }
 
