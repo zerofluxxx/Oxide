@@ -341,6 +341,24 @@ class SettingsActivity : OxideActivity() {
 
     private fun buildChoiceRow(row: Row.Choice): View {
         val view = baseRow(clickable = true)
+        val iconRes = row.iconRes
+        val iconUrl = row.iconUrl
+        if (iconRes != null || iconUrl != null) {
+            val icon = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+                    marginEnd = dp(14)
+                }
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                imageTintList = ColorStateList.valueOf(color(R.color.glass_teal))
+            }
+            if (iconRes != null) {
+                icon.setImageResource(iconRes)
+            } else if (iconUrl != null) {
+                FaviconLoader.load(icon, iconUrl, false, R.drawable.ic_globe, monochrome = true)
+            }
+            view.addView(icon)
+        }
         val title = row.titleText ?: getString(row.titleRes ?: error("choice row needs a title"))
         view.addView(
             textColumn(

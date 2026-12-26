@@ -43,6 +43,15 @@ object PrivacyHardening {
         "browser.newtabpage.activity-stream.feeds.section.topstories" to false,
         // Network state partitioning alongside dFPI.
         "privacy.partition.network_state" to true,
+        // Google Safe Browsing lookups; GeckoView also disables via API.
+        "browser.safebrowsing.malware.enabled" to false,
+        "browser.safebrowsing.phishing.enabled" to false,
+        "browser.safebrowsing.downloads.enabled" to false,
+        "browser.safebrowsing.downloads.remote.enabled" to false,
+        "browser.safebrowsing.downloads.remote.block_potentially_unwanted" to false,
+        "browser.safebrowsing.downloads.remote.block_uncommon" to false,
+        "browser.safebrowsing.globalCache.enabled" to false,
+        "browser.safebrowsing.realTime.enabled" to false,
     )
 
     val intPrefs: Map<String, Int> = mapOf(

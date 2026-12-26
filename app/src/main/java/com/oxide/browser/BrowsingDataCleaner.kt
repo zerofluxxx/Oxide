@@ -24,11 +24,15 @@ object BrowsingDataCleaner {
         val clearThumbnails = ClearDataType.HISTORY in types || ClearDataType.CACHE in types
 
         fun finish(success: Boolean) {
+            if (!success) {
+                onResult(false)
+                return
+            }
             if (clearHistory) {
                 app.history.clear()
             }
             if (ClearDataType.DOWNLOADS in types) {
-                app.downloads.clear()
+                app.downloadController.clearDownloads()
             }
             if (ClearDataType.SITE_SETTINGS in types) {
                 app.sitePermissions.clear()
@@ -36,7 +40,7 @@ object BrowsingDataCleaner {
             if (clearThumbnails) {
                 ThumbnailStore.deleteAll(context.cacheDir)
             }
-            onResult(success)
+            onResult(true)
         }
 
         if (flags == 0L) {

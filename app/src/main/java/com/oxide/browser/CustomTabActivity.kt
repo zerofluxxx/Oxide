@@ -84,7 +84,7 @@ class CustomTabActivity : OxideActivity() {
             return
         }
         val url = viewIntent.data?.toString().orEmpty()
-        if (!isWebUrl(url)) {
+        if (!HistoryVisitFilter.isWebUrl(url)) {
             finish()
             return
         }
@@ -116,19 +116,15 @@ class CustomTabActivity : OxideActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (!hasSessionExtra(intent)) {
+        if (intent.action != Intent.ACTION_VIEW || !hasSessionExtra(intent)) {
             return
         }
         val url = intent.data?.toString().orEmpty()
-        if (!isWebUrl(url)) {
+        if (!HistoryVisitFilter.isWebUrl(url) || !::session.isInitialized) {
             return
         }
-        currentUrl = url
         currentTitle = ""
-        updateChrome()
-        if (::session.isInitialized) {
-            loadUrl(url)
-        }
+        loadUrl(url)
     }
 
     override fun onDestroy() {
@@ -158,6 +154,9 @@ class CustomTabActivity : OxideActivity() {
     private fun attachDelegates() {
         session.setProgressDelegate(object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                currentUrl = url
+                currentTitle = ""
+                updateChrome()
                 progress.progress = 0
                 progress.visibility = View.VISIBLE
             }
@@ -372,11 +371,6 @@ class CustomTabActivity : OxideActivity() {
 
     private fun hasSessionExtra(viewIntent: Intent): Boolean =
         viewIntent.hasExtra(EXTRA_SESSION) || viewIntent.hasExtra(EXTRA_SESSION_ID)
-
-    private fun isWebUrl(url: String): Boolean {
-        val scheme = ExternalLinks.schemeOf(url) ?: return false
-        return scheme == "http" || scheme == "https"
-    }
 
     private companion object {
         const val EXTRA_SESSION = "android.support.customtabs.extra.SESSION"

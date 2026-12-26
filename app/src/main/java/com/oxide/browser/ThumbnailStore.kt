@@ -85,7 +85,21 @@ object ThumbnailStore {
             return null
         }
         return try {
-            BitmapFactory.decodeFile(file.absolutePath)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+                bounds.outWidth > MAX_WIDTH * 8 || bounds.outHeight > MAX_HEIGHT * 8
+            ) {
+                return null
+            }
+            var sampleSize = 1
+            while (bounds.outWidth / (sampleSize * 2) >= MAX_WIDTH ||
+                bounds.outHeight / (sampleSize * 2) >= MAX_HEIGHT
+            ) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            BitmapFactory.decodeFile(file.absolutePath, options)
         } catch (_: OutOfMemoryError) {
             null
         } catch (_: SecurityException) {

@@ -633,7 +633,24 @@ class ExtensionsActivity : OxideActivity(), ExtensionManager.PromptHost, Extensi
                 }
                 out.toByteArray()
             }
-            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val bounds = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
+                bounds.outWidth > 4096 || bounds.outHeight > 4096 ||
+                bounds.outWidth.toLong() * bounds.outHeight > 16L * 1024 * 1024
+            ) {
+                return null
+            }
+            val options = BitmapFactory.Options().apply {
+                var sample = 1
+                while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) {
+                    sample *= 2
+                }
+                inSampleSize = sample
+            }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         } catch (_: Exception) {
             return null
         } finally {

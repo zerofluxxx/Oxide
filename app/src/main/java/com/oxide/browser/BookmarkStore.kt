@@ -1,9 +1,13 @@
 package com.oxide.browser
 
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 data class BookmarkEntry(
     val url: String,
@@ -168,21 +172,23 @@ class BookmarkStore(private val file: File) {
  * a half-written store behind.
  */
 internal fun writeAtomically(file: File, text: String) {
+    val parent = file.parentFile
+    if (parent != null && !parent.exists()) {
+        check(parent.mkdirs() || parent.isDirectory) { "Could not create bookmark store directory" }
+    }
+    val tmp = File(file.parentFile, file.name + ".tmp")
+    FileOutputStream(tmp).use { output ->
+        output.write(text.toByteArray(Charsets.UTF_8))
+        output.fd.sync()
+    }
     try {
-        val parent = file.parentFile
-        if (parent != null && !parent.exists()) {
-            parent.mkdirs()
-        }
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(text, Charsets.UTF_8)
-        if (file.exists()) {
-            file.delete()
-        }
-        if (!tmp.renameTo(file)) {
-            tmp.copyTo(file, overwrite = true)
-            tmp.delete()
-        }
-    } catch (_: IOException) {
-    } catch (_: SecurityException) {
+        Files.move(
+            tmp.toPath(),
+            file.toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING,
+        )
+    } catch (_: AtomicMoveNotSupportedException) {
+        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 }

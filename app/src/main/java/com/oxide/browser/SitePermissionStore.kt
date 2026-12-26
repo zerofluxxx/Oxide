@@ -84,48 +84,59 @@ class SitePermissionStore(context: Context) {
 
     private val prefs = context.applicationContext
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val lock = Any()
 
-    fun decision(origin: String, kind: SitePermissionKind): SiteDecision? =
+    fun decision(origin: String, kind: SitePermissionKind): SiteDecision? = synchronized(lock) {
         SitePermissionCodec.decision(prefs.getString(KEY_PERMISSIONS, null), origin, kind)
+    }
 
     fun set(origin: String, kind: SitePermissionKind, decision: SiteDecision) {
-        prefs.edit()
-            .putString(
-                KEY_PERMISSIONS,
-                SitePermissionCodec.set(
-                    prefs.getString(KEY_PERMISSIONS, null),
-                    origin,
-                    kind,
-                    decision,
-                ),
-            )
-            .apply()
+        synchronized(lock) {
+            prefs.edit()
+                .putString(
+                    KEY_PERMISSIONS,
+                    SitePermissionCodec.set(
+                        prefs.getString(KEY_PERMISSIONS, null),
+                        origin,
+                        kind,
+                        decision,
+                    ),
+                )
+                .commit()
+        }
     }
 
     fun remove(origin: String, kind: SitePermissionKind) {
-        prefs.edit()
-            .putString(
-                KEY_PERMISSIONS,
-                SitePermissionCodec.remove(prefs.getString(KEY_PERMISSIONS, null), origin, kind),
-            )
-            .apply()
+        synchronized(lock) {
+            prefs.edit()
+                .putString(
+                    KEY_PERMISSIONS,
+                    SitePermissionCodec.remove(prefs.getString(KEY_PERMISSIONS, null), origin, kind),
+                )
+                .commit()
+        }
     }
 
     fun removeOrigin(origin: String) {
-        prefs.edit()
-            .putString(
-                KEY_PERMISSIONS,
-                SitePermissionCodec.remove(prefs.getString(KEY_PERMISSIONS, null), origin, null),
-            )
-            .apply()
+        synchronized(lock) {
+            prefs.edit()
+                .putString(
+                    KEY_PERMISSIONS,
+                    SitePermissionCodec.remove(prefs.getString(KEY_PERMISSIONS, null), origin, null),
+                )
+                .commit()
+        }
     }
 
     fun clear() {
-        prefs.edit().remove(KEY_PERMISSIONS).apply()
+        synchronized(lock) {
+            prefs.edit().remove(KEY_PERMISSIONS).commit()
+        }
     }
 
-    fun entries(): List<SitePermissionEntry> =
+    fun entries(): List<SitePermissionEntry> = synchronized(lock) {
         SitePermissionCodec.entries(prefs.getString(KEY_PERMISSIONS, null))
+    }
 
     /** "https://example.com:8443" from a page URL, so decisions survive paths. */
     fun originOf(raw: String?): String? = normalizeOrigin(raw)

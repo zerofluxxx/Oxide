@@ -409,13 +409,11 @@ class MainActivity : OxideActivity() {
                     clearStoredTabs()
                 }
                 var resumed = false
-                var timeout: Runnable? = null
                 fun proceed(success: Boolean) {
                     if (resumed) {
                         return
                     }
                     resumed = true
-                    timeout?.let(uiHandler::removeCallbacks)
                     if (!success) {
                         Toast.makeText(this, R.string.clear_data_failed, Toast.LENGTH_SHORT).show()
                     }
@@ -425,11 +423,6 @@ class MainActivity : OxideActivity() {
                 BrowsingDataCleaner.clear(this, clearTypes) { success ->
                     uiHandler.post { proceed(success) }
                 }
-                // Never leave the browser blank if GeckoView's clear never
-                // reports back; restoring tabs is better than hanging.
-                val fallback = Runnable { proceed(true) }
-                timeout = fallback
-                uiHandler.postDelayed(fallback, CLEAR_ON_EXIT_TIMEOUT_MS)
                 return
             }
         }
@@ -456,7 +449,7 @@ class MainActivity : OxideActivity() {
             return
         }
         val uri = intent.data?.toString().orEmpty()
-        if (!isWebUrl(uri)) {
+        if (!HistoryVisitFilter.isWebUrl(uri)) {
             return
         }
         intent.data = null
@@ -2811,7 +2804,7 @@ class MainActivity : OxideActivity() {
         prefs.edit()
             .putString(KEY_TABS, TabStorage.encode(saved))
             .putLong(KEY_SELECTED_TAB, selectedId)
-            .apply()
+            .commit()
     }
 
     // --- Navigation -------------------------------------------------------
@@ -2900,11 +2893,13 @@ class MainActivity : OxideActivity() {
             return
         }
         val host = Uri.parse(tab.url).host ?: return
-        SitePermissionStore.normalizeOrigin(tab.url)?.let(sitePermissions::removeOrigin)
         try {
             runtime.storageController.clearDataFromHost(
                 host,
                 ClearDataType.SITE_SETTINGS.geckoFlags,
+            ).accept(
+                { SitePermissionStore.normalizeOrigin(tab.url)?.let(sitePermissions::removeOrigin) },
+                { },
             )
         } catch (_: Exception) {
         }
@@ -3290,11 +3285,6 @@ class MainActivity : OxideActivity() {
         val intent = Intent(this, LibraryActivity::class.java)
             .putExtra(LibraryActivity.EXTRA_MODE, mode)
         libraryLauncher.launch(intent)
-    }
-
-    private fun isWebUrl(url: String): Boolean {
-        val scheme = ExternalLinks.schemeOf(url) ?: return false
-        return scheme == "http" || scheme == "https"
     }
 
     // --- Find in page -----------------------------------------------------

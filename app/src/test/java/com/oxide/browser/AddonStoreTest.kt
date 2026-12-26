@@ -31,7 +31,7 @@ class AddonStoreTest {
                   "current_version": {
                     "version": "1.2.3",
                     "license": {"name": {"en-US": "GPL-3.0", "id": "GPL-3.0 ID"}},
-                    "file": {"url": "https://example.test/ublock.xpi"}
+                  "file": {"url": "https://addons.mozilla.org/ublock.xpi"}
                   }
                 },
                 {
@@ -54,7 +54,7 @@ class AddonStoreTest {
         assertEquals("Raymond Hill", addon.author)
         assertEquals("GPL-3.0 ID", addon.license)
         assertEquals("1.2.3", addon.version)
-        assertEquals("https://example.test/ublock.xpi", addon.installUrl)
+         assertEquals("https://addons.mozilla.org/ublock.xpi", addon.installUrl)
         assertEquals("https://example.test/icon.png", addon.iconUrl)
     }
 
@@ -70,7 +70,7 @@ class AddonStoreTest {
                   "summary": {"en-US": "Summary"},
                   "current_version": {
                     "version": "1.0",
-                    "file": {"url": "https://example.test/example.xpi"}
+                  "file": {"url": "https://addons.mozilla.org/example.xpi"}
                   }
                 },
                 {
@@ -79,7 +79,7 @@ class AddonStoreTest {
                   "name": {},
                   "current_version": {
                     "version": "1.0",
-                    "file": {"url": "https://example.test/slug.xpi"}
+                  "file": {"url": "https://addons.mozilla.org/slug.xpi"}
                   }
                 }
               ]
@@ -89,5 +89,13 @@ class AddonStoreTest {
         val addons = AddonStore.parse(json, "id")
         assertEquals("Example", addons[0].name)
         assertEquals("slug-only", addons[1].name)
+    }
+
+    @Test
+    fun parseRejectsUntrustedInstallUrl() {
+        val json = """
+            {"results":[{"guid":"bad@test","current_version":{"file":{"url":"http://evil.test/a.xpi"}}}]}
+        """.trimIndent()
+        assertTrue(AddonStore.parse(json, "en").isEmpty())
     }
 }

@@ -2,6 +2,7 @@ package com.oxide.browser
 
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
 
@@ -78,7 +79,7 @@ object AddonStore {
             val current = item.optJSONObject("current_version")
             val file = current?.optJSONObject("file")
             val installUrl = file?.let { string(it, "url") }.orEmpty()
-            if (guid.isEmpty() || installUrl.isEmpty()) continue
+            if (guid.isEmpty() || !isTrustedInstallUrl(installUrl)) continue
             val summary = localized(item.opt("summary"), language)
             val description = localized(item.opt("description"), language)
             val license = current?.optJSONObject("license")?.let {
@@ -135,5 +136,13 @@ object AddonStore {
         val value = obj.opt(key) ?: return ""
         if (value == JSONObject.NULL) return ""
         return value.toString()
+    }
+
+    private fun isTrustedInstallUrl(url: String): Boolean = try {
+        val uri = URI(url)
+        uri.scheme.equals("https", ignoreCase = true) &&
+            uri.host.equals("addons.mozilla.org", ignoreCase = true)
+    } catch (_: Exception) {
+        false
     }
 }

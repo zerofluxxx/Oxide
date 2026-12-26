@@ -96,4 +96,13 @@ class BookmarkStoreTest {
             BookmarkCodec.decode(raw),
         )
     }
+
+    @Test
+    fun atomicWriteReplacesOldContent() {
+        val target = File(folder.root, "atomic.txt")
+        target.writeText("old")
+        writeAtomically(target, "new")
+        assertEquals("new", target.readText())
+        assertFalse(File(folder.root, "atomic.txt.tmp").exists())
+    }
 }

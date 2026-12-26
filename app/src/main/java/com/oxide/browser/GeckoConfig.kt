@@ -35,6 +35,7 @@ object GeckoConfig {
             builder.fontSizeFactor(settings.fontSizePercent / 100f)
         }
         builder.forceUserScalableEnabled(settings.zoomOnAllWebsites)
+        builder.globalPrivacyControlEnabled(true)
 
         applyDohToBuilder(builder, settings)
         applyTrackingProtectionToBuilder(builder, settings)
@@ -56,10 +57,15 @@ object GeckoConfig {
             runtime.settings.fontSizeFactor = settings.fontSizePercent / 100f
         }
         runtime.settings.forceUserScalableEnabled = settings.zoomOnAllWebsites
+        runtime.settings.setGlobalPrivacyControl(true)
         applyDohToRuntime(runtime, settings)
         runtime.settings.contentBlocking.setEnhancedTrackingProtectionLevel(
             settings.trackingProtection.etpLevel,
         )
+        // GeckoView enables Google Safe Browsing by default; keep it off.
+        runtime.settings.contentBlocking.setSafeBrowsing(ContentBlocking.SafeBrowsing.NONE)
+        runtime.settings.contentBlocking.setQueryParameterStrippingEnabled(true)
+        runtime.settings.contentBlocking.setQueryParameterStrippingPrivateBrowsingEnabled(true)
         applyBooleanPrefs(PrivacyHardening.booleanPrefs)
         applyIntPrefs(PrivacyHardening.intPrefs)
         applyBooleanPrefs(settings.webrtcIpHandlingPolicy.prefs)
@@ -126,6 +132,9 @@ object GeckoConfig {
     ) {
         val contentBlocking = ContentBlocking.Settings.Builder()
             .enhancedTrackingProtectionLevel(settings.trackingProtection.etpLevel)
+            .safeBrowsing(ContentBlocking.SafeBrowsing.NONE)
+            .queryParameterStrippingEnabled(true)
+            .queryParameterStrippingPrivateBrowsingEnabled(true)
             .build()
         builder.contentBlocking(contentBlocking)
     }

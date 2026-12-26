@@ -113,13 +113,11 @@ class SettingsStore(context: Context) {
     var dohProtection: DohProtection
         get() {
             prefs.getString(KEY_DOH_PROTECTION, null)?.let { return DohProtection.fromId(it) }
-            // Older versions had no protection level: a real provider meant
-            // DoH with fallback, "off" (or nothing) meant disabled.
-            val legacyProvider = prefs.getString(KEY_DOH_PROVIDER, null)
-            return if (legacyProvider == null || legacyProvider == "off") {
-                DohProtection.OFF
-            } else {
-                DohProtection.DEFAULT
+            // Older versions stored only the provider; "off" was the explicit disable.
+            return when (prefs.getString(KEY_DOH_PROVIDER, null)) {
+                "off" -> DohProtection.OFF
+                null -> DohProtection.MAX
+                else -> DohProtection.DEFAULT
             }
         }
         set(value) = prefs.edit().putString(KEY_DOH_PROTECTION, value.id).apply()

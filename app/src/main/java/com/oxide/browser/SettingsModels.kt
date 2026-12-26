@@ -85,7 +85,7 @@ enum class HttpsOnlyMode(val id: String, val labelRes: Int, val geckoValue: Int)
     ;
 
     companion object {
-        val DEFAULT = OFF
+        val DEFAULT = ALL
 
         fun fromId(id: String?): HttpsOnlyMode =
             entries.firstOrNull { it.id == id } ?: DEFAULT
@@ -144,7 +144,7 @@ enum class WebRtcIpHandlingPolicy(
 
     companion object {
         fun fromId(id: String?): WebRtcIpHandlingPolicy =
-            entries.firstOrNull { it.id == id } ?: DEFAULT
+            entries.firstOrNull { it.id == id } ?: DISABLE_NON_PROXIED_UDP
     }
 }
 
@@ -187,7 +187,7 @@ enum class DohProtection(
 
     companion object {
         fun fromId(id: String?): DohProtection =
-            entries.firstOrNull { it.id == id } ?: OFF
+            entries.firstOrNull { it.id == id } ?: MAX
     }
 }
 
@@ -220,7 +220,7 @@ enum class DohProvider(val id: String, val labelRes: Int, private val builtInUri
     }
 
     companion object {
-        val DEFAULT = CLOUDFLARE
+        val DEFAULT = QUAD9
 
         fun fromId(id: String?): DohProvider =
             entries.firstOrNull { it.id == id } ?: DEFAULT
@@ -253,7 +253,7 @@ enum class TrackingProtection(val id: String, val labelRes: Int, val etpLevel: I
     ;
 
     companion object {
-        val DEFAULT = STANDARD
+        val DEFAULT = STRICT
 
         fun fromId(id: String?): TrackingProtection =
             entries.firstOrNull { it.id == id } ?: DEFAULT

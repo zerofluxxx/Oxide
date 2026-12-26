@@ -90,8 +90,8 @@ class SettingsModelsTest {
 
     @Test
     fun httpsOnlyModeMapsToGeckoValues() {
-        assertEquals(HttpsOnlyMode.OFF, HttpsOnlyMode.DEFAULT)
-        assertEquals(HttpsOnlyMode.OFF, HttpsOnlyMode.fromId(null))
+        assertEquals(HttpsOnlyMode.ALL, HttpsOnlyMode.DEFAULT)
+        assertEquals(HttpsOnlyMode.ALL, HttpsOnlyMode.fromId(null))
         assertEquals(0, HttpsOnlyMode.OFF.geckoValue)
         assertEquals(1, HttpsOnlyMode.PRIVATE.geckoValue)
         assertEquals(2, HttpsOnlyMode.ALL.geckoValue)
@@ -112,6 +112,12 @@ class SettingsModelsTest {
         assertEquals(false, booleans["network.predictor.enabled"])
         assertEquals(true, booleans["network.dns.disablePrefetch"])
         assertEquals(true, booleans["privacy.partition.network_state"])
+        assertEquals(false, booleans["browser.safebrowsing.malware.enabled"])
+        assertEquals(false, booleans["browser.safebrowsing.phishing.enabled"])
+        assertEquals(false, booleans["browser.safebrowsing.downloads.enabled"])
+        assertEquals(false, booleans["browser.safebrowsing.downloads.remote.enabled"])
+        assertEquals(false, booleans["browser.safebrowsing.globalCache.enabled"])
+        assertEquals(false, booleans["browser.safebrowsing.realTime.enabled"])
         assertEquals(0, PrivacyHardening.intPrefs["network.http.speculative-parallel-limit"])
         assertEquals(5, PrivacyHardening.intPrefs["network.cookie.cookieBehavior"])
         assertEquals(5, PrivacyHardening.intPrefs["network.cookie.cookieBehavior.pbmode"])
@@ -128,8 +134,14 @@ class SettingsModelsTest {
 
     @Test
     fun webrtcIpHandlingPolicyMapsToFirefoxPrefs() {
-        assertEquals(WebRtcIpHandlingPolicy.DEFAULT, WebRtcIpHandlingPolicy.fromId(null))
-        assertEquals(WebRtcIpHandlingPolicy.DEFAULT, WebRtcIpHandlingPolicy.fromId("nonsense"))
+        assertEquals(
+            WebRtcIpHandlingPolicy.DISABLE_NON_PROXIED_UDP,
+            WebRtcIpHandlingPolicy.fromId(null),
+        )
+        assertEquals(
+            WebRtcIpHandlingPolicy.DISABLE_NON_PROXIED_UDP,
+            WebRtcIpHandlingPolicy.fromId("nonsense"),
+        )
         assertEquals(
             WebRtcIpHandlingPolicy.DISABLE_NON_PROXIED_UDP,
             WebRtcIpHandlingPolicy.fromId("disable_non_proxied_udp"),
@@ -170,8 +182,8 @@ class SettingsModelsTest {
 
     @Test
     fun dohProtectionMapsToTrrModes() {
-        assertEquals(DohProtection.OFF, DohProtection.fromId(null))
-        assertEquals(DohProtection.OFF, DohProtection.fromId("nonsense"))
+        assertEquals(DohProtection.MAX, DohProtection.fromId(null))
+        assertEquals(DohProtection.MAX, DohProtection.fromId("nonsense"))
         assertEquals(0, DohProtection.OFF.trrMode)
         assertEquals(2, DohProtection.DEFAULT.trrMode)
         assertEquals(2, DohProtection.INCREASED.trrMode)
@@ -182,9 +194,9 @@ class SettingsModelsTest {
 
     @Test
     fun dohProvidersResolveCanonicalUris() {
-        assertEquals(DohProvider.CLOUDFLARE, DohProvider.DEFAULT)
-        assertEquals(DohProvider.CLOUDFLARE, DohProvider.fromId(null))
-        assertEquals(DohProvider.CLOUDFLARE, DohProvider.fromId("off"))
+        assertEquals(DohProvider.QUAD9, DohProvider.DEFAULT)
+        assertEquals(DohProvider.QUAD9, DohProvider.fromId(null))
+        assertEquals(DohProvider.QUAD9, DohProvider.fromId("off"))
         assertEquals(
             "https://mozilla.cloudflare-dns.com/dns-query",
             DohProvider.CLOUDFLARE.resolveUri(null),
@@ -217,8 +229,8 @@ class SettingsModelsTest {
 
     @Test
     fun trackingProtectionMapsToEtpLevels() {
-        assertEquals(TrackingProtection.STANDARD, TrackingProtection.DEFAULT)
-        assertEquals(TrackingProtection.STANDARD, TrackingProtection.fromId(null))
+        assertEquals(TrackingProtection.STRICT, TrackingProtection.DEFAULT)
+        assertEquals(TrackingProtection.STRICT, TrackingProtection.fromId(null))
         assertEquals(0, TrackingProtection.OFF.etpLevel)
         assertEquals(1, TrackingProtection.STANDARD.etpLevel)
         assertEquals(2, TrackingProtection.STRICT.etpLevel)

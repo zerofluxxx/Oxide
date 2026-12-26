@@ -41,7 +41,7 @@ object FaviconLoader {
     private const val ICON_SIZE = 64
     private const val TIMEOUT_MS = 3000L
 
-    private val cache = object : LruCache<String, Bitmap>(64 * 1024) {
+    private val cache = object : LruCache<String, Bitmap>(8 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
     }
 

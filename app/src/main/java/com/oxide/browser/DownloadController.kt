@@ -30,7 +30,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.URLDecoder
 import java.util.Base64
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 data class DownloadInfo(
@@ -40,6 +43,9 @@ data class DownloadInfo(
     val url: String = "",
     val referrer: String = "",
 )
+
+private const val MAX_DATA_URL_BYTES = 16 * 1024 * 1024
+private const val MAX_DATA_URL_CHARS = MAX_DATA_URL_BYTES * 2
 
 /** Builds the ACTION_VIEW intent with read access to the published download URI. */
 fun downloadOpenIntent(uri: Uri, fileName: String, mimeType: String): Intent =
@@ -116,6 +122,7 @@ fun decodeDataUrl(url: String): DecodedDataUrl? {
     if (comma < 0) return null
     val meta = url.substring(5, comma)
     val payload = url.substring(comma + 1)
+    if (payload.length > MAX_DATA_URL_CHARS) return null
     val parts = meta.split(';')
     val mimeType = parts.firstOrNull()
         ?.trim()
@@ -132,7 +139,9 @@ fun decodeDataUrl(url: String): DecodedDataUrl? {
     } catch (_: IllegalArgumentException) {
         return null
     }
-    return DecodedDataUrl(mimeType, bytes)
+    val decoded = bytes ?: return null
+    if (decoded.size > MAX_DATA_URL_BYTES) return null
+    return DecodedDataUrl(mimeType, decoded)
 }
 
 fun downloadFromDataUrl(
@@ -153,7 +162,7 @@ fun downloadFromDataUrl(
     return DownloadSource(info, ByteArrayInputStream(decoded.bytes))
 }
 
-private fun percentDecode(input: String): ByteArray {
+private fun percentDecode(input: String): ByteArray? {
     val out = ByteArrayOutputStream(input.length)
     var index = 0
     while (index < input.length) {
@@ -162,18 +171,21 @@ private fun percentDecode(input: String): ByteArray {
             val hi = Character.digit(input[index + 1], 16)
             val lo = Character.digit(input[index + 2], 16)
             if (hi >= 0 && lo >= 0) {
+                if (out.size() >= MAX_DATA_URL_BYTES) return null
                 out.write((hi shl 4) or lo)
                 index += 3
                 continue
             }
         }
         if (c.code < 0x80) {
+            if (out.size() >= MAX_DATA_URL_BYTES) return null
             out.write(c.code)
             index++
         } else {
             val codePoint = input.codePointAt(index)
             val count = Character.charCount(codePoint)
             val encoded = input.substring(index, index + count).toByteArray(Charsets.UTF_8)
+            if (out.size() + encoded.size > MAX_DATA_URL_BYTES) return null
             out.write(encoded, 0, encoded.size)
             index += count
         }
@@ -263,7 +275,13 @@ class DownloadController(
     private val appContext = context.applicationContext
     private val resolver = appContext.contentResolver
     private val manager = appContext.getSystemService(NotificationManager::class.java)
-    private val executor = Executors.newFixedThreadPool(MAX_PARALLEL_DOWNLOADS)
+    private val executor = ThreadPoolExecutor(
+        MAX_PARALLEL_DOWNLOADS,
+        MAX_PARALLEL_DOWNLOADS,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(MAX_QUEUED_DOWNLOADS),
+    )
     private val nextNotificationId = AtomicInteger(NOTIFICATION_ID_BASE)
     private val activeLock = Any()
     private val activeDownloads = HashMap<Long, ActiveDownload>()
@@ -305,7 +323,7 @@ class DownloadController(
         }
         try {
             executor.execute { performDownload(id, info, isPrivate, body, active) }
-        } catch (_: Exception) {
+        } catch (_: RejectedExecutionException) {
             synchronized(activeLock) {
                 if (activeDownloads[id] === active) activeDownloads.remove(id)
                 syncWakeLockLocked()
@@ -377,6 +395,12 @@ class DownloadController(
         partialFile(entry.id).delete()
         val removed = store.remove(entry) ?: entry
         deletePublished(removed.uri)
+    }
+
+    fun clearDownloads() {
+        for (entry in store.all()) {
+            delete(entry)
+        }
     }
 
     private fun performDownload(
@@ -744,7 +768,9 @@ class DownloadController(
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.IS_PENDING, 0)
             }
-            resolver.update(target.uri, values, null, null)
+            if (resolver.update(target.uri, values, null, null) != 1) {
+                throw IOException("Could not publish download")
+            }
         }
         return queryDisplayName(target.uri)
     }
@@ -959,6 +985,7 @@ class DownloadController(
         const val CHANNEL_ID = "oxide_downloads"
         const val NOTIFICATION_ID_BASE = 2000
         const val MAX_PARALLEL_DOWNLOADS = 3
+        const val MAX_QUEUED_DOWNLOADS = 10
         const val BUFFER_SIZE = 64 * 1024
         const val PROGRESS_INTERVAL_MS = 350L
         const val FETCH_TIMEOUT_MS = 30_000L

@@ -22,14 +22,21 @@ class ExtensionUpdateWorker(
     override fun doWork(): Result {
         val app = applicationContext as? OxideApplication ?: return Result.success()
         val done = CountDownLatch(1)
+        var failed = 0
         Handler(Looper.getMainLooper()).post {
             try {
-                app.extensions.updateAll { _, _ -> done.countDown() }
+                app.extensions.updateAll { _, count ->
+                    failed = count
+                    done.countDown()
+                }
             } catch (_: Exception) {
+                failed = 1
                 done.countDown()
             }
         }
-        return if (done.await(9, TimeUnit.MINUTES)) Result.success() else Result.retry()
+        return if (extensionUpdateSucceeded(done.await(9, TimeUnit.MINUTES), failed)) {
+            Result.success()
+        } else Result.retry()
     }
 
     companion object {
@@ -51,3 +58,6 @@ class ExtensionUpdateWorker(
         }
     }
 }
+
+internal fun extensionUpdateSucceeded(completed: Boolean, failed: Int): Boolean =
+    completed && failed == 0

@@ -237,7 +237,11 @@ class DownloadStore(private val file: File) {
         synchronized(lock) {
             entries.add(0, entry)
             while (entries.size > MAX_ENTRIES) {
-                entries.removeAt(entries.lastIndex)
+                val removableIndex = entries.indexOfLast {
+                    it.status == DownloadStatus.COMPLETED || it.status == DownloadStatus.FAILED
+                }
+                if (removableIndex < 0) break
+                entries.removeAt(removableIndex)
             }
             persistLocked()
         }
